@@ -96,6 +96,8 @@
   lab <- c(sprintf("%d%%+", .RV_GOOD * 100), sprintf("%d-%d%%", .RV_WARN * 100, .RV_GOOD * 100 - 1),
            sprintf("<%d%%", .RV_WARN * 100))
   cols <- c(.RV$good, .RV$warn, .RV$bad)
+  # descriptive screening bands, not approved performance targets
+  pres <- .rv_text(pres, "Screening bands (not targets):", l - 2.05, t + 0.02, 2.0, 0.28, size = 8, bold = TRUE, color = .RV$muted, align = "right")
   for (i in 1:3) pres <- .rv_text(pres, lab[i], l + (i - 1) * 1.05, t, 1.0, 0.3, size = 9, align = "center", bg = cols[i])
   pres
 }
@@ -157,23 +159,6 @@
   .epi_ms_theme(ch, legend = "n", axis_size = 10)
 }
 
-.rv_lines <- function(df, colors, pct = TRUE) {
-  df <- as.data.frame(df)
-  df$series <- factor(df$series, levels = names(colors))
-  df <- df[order(df$series, df$x), ]
-  ch <- mschart::ms_linechart(df, x = "x", y = "y", group = "series")
-  ch <- mschart::chart_settings(ch, style = "lineMarker")
-  ch <- mschart::chart_data_stroke(ch, values = colors)
-  ch <- mschart::chart_data_fill(ch, values = colors)
-  ch <- mschart::chart_data_line_width(ch, values = stats::setNames(rep(2.25, length(colors)), names(colors)))
-  ch <- mschart::chart_data_symbol(ch, values = stats::setNames(rep("circle", length(colors)), names(colors)))
-  ch <- mschart::chart_data_size(ch, values = stats::setNames(rep(5, length(colors)), names(colors)))
-  ch <- mschart::chart_data_smooth(ch, values = stats::setNames(rep(0, length(colors)), names(colors)))
-  ch <- mschart::chart_labels(ch, title = NULL, xlab = NULL, ylab = NULL)
-  ch <- if (pct) mschart::chart_ax_y(ch, num_fmt = "0%", limit_min = 0, limit_max = 1)
-        else mschart::chart_ax_y(ch, num_fmt = "#,##0", limit_min = 0)
-  .epi_ms_theme(ch, legend = "b", axis_size = 9)
-}
 
 # Indicator value shown on the scorecards: VVM is "lower is better", so the
 # review deck shows the share of sessions WITHOUT the problem.
@@ -191,12 +176,6 @@
   defs
 }
 .rv_value <- function(pct, flip) ifelse(flip, 1 - pct, pct)
-.rv_scoring_defs <- function(page) {
-  # Multi-select session supplies are shown only as item-level descriptive data
-  # after applicability is defined; they are excluded from rankings and scores.
-  defs <- if (identical(page, "health")) epi_health_indicators else epi_session_indicators
-  defs[!defs$key %in% "supplies", , drop = FALSE]
-}
 .rv_hc_categories <- list(
   "Planning and microplanning" = c("catchment_map", "target_population", "microplan", "coverage_chart"),
   "Staff and community readiness" = c("trained", "community_link", "referral"),
@@ -243,25 +222,32 @@
   }))
 }
 
-.rv_category_trends <- function(pres, ctx, page, cats, title) {
+# Category x month Mean Favorable-Response Scores (equal-weight mean of question rates)
+.rv_cat_month <- function(d, cats, months) {
+  tab <- data.frame(Category = names(cats), stringsAsFactors = FALSE)
+  for (mon in months) {
+    x <- d[format(d$VisitDate, "%Y-%m") == mon, , drop = FALSE]
+    tab[[epi_month_label(mon)]] <- vapply(cats, function(keys) { v <- vapply(keys, function(k)
+      .rv_value(.rv_overall(x, k)$pct, k %in% c("expired", "vvm")), numeric(1)); if (all(is.na(v))) NA_real_ else mean(v, na.rm = TRUE) },
+      numeric(1))
+  }
+  tab
+}
+.rv_category_trends <- function(pres, ctx, page, cats, title, tab_h = 5.25) {
   d <- ctx$data[[page]]
   trend_note <- if (identical(page, "health"))
-    "Equal-weight category scores; assessed facilities may differ by month; mobile supervision requires planned activity > 0" else
-    "Equal-weight valid-response averages; assessed sessions and facilities may differ across months"
+    "Mean Favorable-Response Score (%) per category; assessed facilities differ by month; mobile supervision requires planned activity > 0" else
+    "Mean Favorable-Response Score (%) per category; assessed sessions and facilities differ by month"
   pres <- .rv_slide(pres, ctx, paste("Year to date |", ctx$ytd_label), title,
                     note = trend_note)
   if (!nrow(d)) return(epi_no_data(pres))
-  tab <- data.frame(Category = names(cats), stringsAsFactors = FALSE)
-  for (mon in ctx$months) {
-    x <- d[format(d$VisitDate, "%Y-%m") == mon, , drop = FALSE]
-    tab[[epi_month_label(mon)]] <- vapply(cats, function(keys) mean(vapply(keys, function(k)
-      .rv_value(.rv_overall(x, k)$pct, k %in% c("expired", "vvm")), numeric(1)), na.rm = TRUE), numeric(1))
-  }
+  tab <- .rv_cat_month(d, cats, ctx$months)
   tab$YTD <- .rv_category_table(d, cats, ctx$geo_level)$National
-  pc <- setdiff(names(tab), "Category")
+  names(tab)[1] <- "Category (Mean Favorable-Response Score, %)"
+  pc <- setdiff(names(tab), names(tab)[1])
   ft <- .rv_heat_ft(tab, pc, font_size = 9, first_width = 3.0)
   ft <- flextable::bold(ft, j = "YTD", part = "all")
-  pres <- .epi_at(pres, .rv_fit(ft, 12.3, 5.25), 0.5, 1.45, 12.3, 5.25)
+  pres <- .epi_at(pres, .rv_fit(ft, 12.3, tab_h), 0.5, 1.45, 12.3, tab_h)
   .rv_rag_legend(pres, 9.65, 6.75)
 }
 
@@ -327,10 +313,11 @@
 }
 
 # Region x month: districts with at least one checklist (shaded by share)
-.rv_district_region <- function(pres, ctx) {
-  pres <- .rv_slide(pres, ctx, paste("Year to date |", ctx$ytd_label), "Districts reporting by region and month",
-                    note = "Cell = districts with at least one checklist (any type) / districts in the region")
-  t <- epi_district_region_month(ctx$data, ctx$months, ctx$regions, ctx$provinces)
+.rv_district_region <- function(pres, ctx, tab_h = 4.9, caption = TRUE) {
+  gl <- ctx$geo_level %||% "Region"
+  pres <- .rv_slide(pres, ctx, paste("Year to date |", ctx$ytd_label), sprintf("Districts reporting by %s and month", tolower(gl)),
+                    note = sprintf("Cell = districts with at least one checklist (any type) / districts in the %s", tolower(gl)))
+  t <- epi_district_region_month(ctx$data, ctx$months, ctx$regions, ctx$provinces, by = gl)   # v0.16.0: follows the filter
   if (is.null(t) || !nrow(t)) return(epi_no_data(pres))
   mc <- c(epi_month_label(ctx$months), "Any month")
   share <- as.matrix(t[, mc, drop = FALSE]) / t$Districts
@@ -343,20 +330,21 @@
   ft <- flextable::font(ft, fontname = epi_font, part = "all")
   ft <- flextable::fontsize(ft, size = 9, part = "all")
   ft <- flextable::bold(ft, part = "header"); ft <- flextable::color(ft, color = .RV$navy, part = "header")
-  ft <- flextable::align(ft, j = setdiff(names(show), "Region"), align = "center", part = "all")
+  ft <- flextable::align(ft, j = names(show)[-1], align = "center", part = "all")
   ft <- flextable::border_remove(ft)
   ft <- flextable::hline(ft, border = officer::fp_border(color = "#FFFFFF", width = 1.5), part = "body")
   ft <- flextable::hline_bottom(ft, border = officer::fp_border(color = .RV$navy, width = 1), part = "header")
   ft <- flextable::hline(ft, i = nrow(t) - 1, border = officer::fp_border(color = .RV$navy, width = 1), part = "body")
   ft <- flextable::padding(ft, padding = 3, part = "all")
-  ft <- .rv_fit(flextable::autofit(ft), 12.3, 4.9)
-  pres <- .epi_at(pres, ft, 0.5, 1.45, 12.3, 4.9)
+  ft <- .rv_fit(flextable::autofit(ft), 12.3, tab_h)
+  pres <- .epi_at(pres, ft, 0.5, 1.45, 12.3, tab_h)
+  if (!caption) return(pres)
   .rv_text(pres, paste("Red = few districts reporting that month, blue = most districts. A district counts when any",
                        "health-center, session or community checklist has its District Code."),
            0.5, 6.55, 12.3, 0.4, size = 10, italic = TRUE, color = .RV$muted)
 }
 
-.rv_cov_month <- function(pres, ctx) {
+.rv_cov_month <- function(pres, ctx, tab_h = 5.2) {
   d <- ctx$data$community
   pres <- .rv_slide(pres, ctx, paste("Year to date |", ctx$ytd_label), "Vaccination status among assessed children by month",
                     note = "Not population coverage; assessed children may differ by month; final row is a cross-sectional Penta-1 to Penta-3 proxy")
@@ -371,8 +359,8 @@
   ft <- flextable::set_formatter(ft, values = stats::setNames(rep(list(function(x) .epi_pct(x, 0)), length(pc)), pc))
   ft <- flextable::italic(ft, i = nrow(m), part = "body")
   ft <- flextable::bold(ft, j = "YTD", part = "all")
-  ft <- .rv_fit(ft, 12.3, 5.2)
-  pres <- .epi_at(pres, ft, 0.5, 1.45, 12.3, 5.2)
+  ft <- .rv_fit(ft, 12.3, tab_h)
+  pres <- .epi_at(pres, ft, 0.5, 1.45, 12.3, tab_h)
   pres <- .rv_rag_legend(pres, 9.65, 6.7)
   pres
 }

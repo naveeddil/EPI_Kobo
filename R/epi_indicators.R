@@ -264,9 +264,10 @@ epi_filter_label <- function(f) {
 
 # Bars group by region, or by province when exactly one region is selected
 # (Power BI GeoAxis behaviour). "Region"/"Province" force a level.
-epi_geo_level <- function(choice = "Auto", regions = NULL) {
+epi_geo_level <- function(choice = "Auto", regions = NULL, provinces = NULL) {
   if (identical(choice, "Region") || identical(choice, "Province")) return(choice)
-  if (length(regions) == 1) "Province" else "Region"
+  # v0.16.0 (user: trickle-down): one region, or any province selected -> by province
+  if (length(regions) == 1 || length(provinces) >= 1) "Province" else "Region"
 }
 
 # ---- Summaries ----------------------------------------------------------------
@@ -402,48 +403,29 @@ epi_responses_by_month <- function(data) {
 }
 
 # Region x month table of responses (wide) with totals. pages = which checklists.
-epi_region_month_table <- function(data, pages = names(epi_pages)) {
+# Checklists per region (or province, `by`, v0.16.0) and month, with a Total row and column.
+# The first column is named after `by`.
+epi_region_month_table <- function(data, pages = names(epi_pages), by = "Region") {
   r <- epi_responses(data[pages])
-  r <- r[!is.na(r$Region) & !is.na(r$month), , drop = FALSE]
-  if (!nrow(r)) return(data.frame(Region = character()))
+  r <- r[!is.na(r[[by]]) & !is.na(r$month), , drop = FALSE]
+  if (!nrow(r)) return(stats::setNames(data.frame(character()), by))
   months <- sort(unique(r$month))
-  t <- table(factor(r$Region), factor(r$month, levels = months))
+  t <- table(factor(r[[by]]), factor(r$month, levels = months))
   wide <- as.data.frame.matrix(t)
   names(wide) <- epi_month_label(months)
   wide$Total <- rowSums(wide)
-  wide <- cbind(Region = rownames(wide), wide, stringsAsFactors = FALSE)
-  tot <- as.data.frame(as.list(c(Region = "Total", colSums(wide[, -1, drop = FALSE]))), check.names = FALSE,
+  wide <- cbind(Area = rownames(wide), wide, stringsAsFactors = FALSE)
+  tot <- as.data.frame(as.list(c(Area = "Total", colSums(wide[, -1, drop = FALSE]))), check.names = FALSE,
                        stringsAsFactors = FALSE)
   for (j in names(tot)[-1]) tot[[j]] <- as.numeric(tot[[j]])
   rownames(wide) <- NULL
-  rbind(wide, tot)
+  out <- rbind(wide, tot)
+  names(out)[1] <- by
+  out
 }
 
-# Yes share of every indicator by group (long): key, title, group, pct, Total
-epi_yn_matrix <- function(d, defs, by = "Region") {
-  do.call(rbind, lapply(seq_len(nrow(defs)), function(i) {
-    t <- epi_yn_by(d, defs$key[i], by)
-    if (!nrow(t)) return(NULL)
-    data.frame(key = defs$key[i], title = defs$title[i], group = t$group, pct = t$pct, Total = t$Total,
-               stringsAsFactors = FALSE)
-  }))
-}
 
-# Yes share by month for one indicator
-epi_yn_trend <- function(d, key) {
-  d$month <- format(d$VisitDate, "%Y-%m")
-  t <- epi_yn_by(d, key, "month")
-  names(t)[1] <- "month"
-  t
-}
 
-# Coverage by month for one marker
-epi_coverage_trend <- function(d, marker) {
-  d$month <- format(d$VisitDate, "%Y-%m")
-  cv <- epi_coverage(d, marker, by = "month")
-  names(cv)[1] <- "month"
-  cv
-}
 
 # Penta-1 to Penta-3 drop-out = (Penta-1 - Penta-3) / Penta-1
 epi_dropout <- function(d, by = NULL) {
@@ -564,21 +546,25 @@ epi_district_scope <- function(regions = NULL, provinces = NULL) {
   d
 }
 
-# Region x month: districts with >= 1 checklist of any type. "Districts" = in
-# scope; "Any month" = districts with a checklist in at least one of the months.
-epi_district_region_month <- function(data, months, regions = NULL, provinces = NULL) {
+# Region (or province, `by`) x month: districts with >= 1 checklist of any type.
+# "Districts" = in scope; "Any month" = districts with a checklist in at least one
+# of the months. The first column is named after `by` (v0.16.0: province rows when
+# the filter is one region / some provinces).
+epi_district_region_month <- function(data, months, regions = NULL, provinces = NULL, by = "Region") {
   scope <- epi_district_scope(regions, provinces)
   if (!nrow(scope)) return(NULL)
   r <- epi_responses(data)
   r <- r[r$month %in% months & !is.na(r$DCode), , drop = FALSE]
   row_for <- function(s, lbl) {
-    out <- data.frame(Region = lbl, Districts = nrow(s), check.names = FALSE, stringsAsFactors = FALSE)
+    out <- data.frame(Area = lbl, Districts = nrow(s), check.names = FALSE, stringsAsFactors = FALSE)
     for (m in months) out[[epi_month_label(m)]] <- sum(s$DCode %in% r$DCode[r$month == m])
     out$`Any month` <- sum(s$DCode %in% r$DCode)
     out
   }
-  out <- do.call(rbind, lapply(split(scope, scope$Region), function(s) row_for(s, s$Region[1])))
-  rbind(out, row_for(scope, "Total"))
+  out <- do.call(rbind, lapply(split(scope, scope[[by]]), function(s) row_for(s, s[[by]][1])))
+  out <- rbind(out, row_for(scope, "Total"))
+  names(out)[1] <- by
+  out
 }
 
 # Region summary of district reporting for one set of months (usually the report
@@ -628,17 +614,6 @@ epi_silent_districts <- function(data, ref, months, regions = NULL, provinces = 
 }
 
 
-# Indicator x month matrix of % Yes (wide): Indicator + one column per month
-epi_yn_month_matrix <- function(d, defs, months, flip = rep(FALSE, nrow(defs))) {
-  d$month <- .epi_month_key(d)
-  out <- data.frame(Indicator = defs$title, stringsAsFactors = FALSE)
-  for (m in months) {
-    s <- d[d$month %in% m, , drop = FALSE]
-    v <- vapply(defs$key, function(k) epi_yn_overall(s, k)$pct, numeric(1))
-    out[[epi_month_label(m)]] <- ifelse(flip, 1 - v, v)
-  }
-  out
-}
 
 # Marker x month coverage matrix (wide) + drop-out row
 epi_coverage_month_matrix <- function(d, markers, months) {

@@ -21,9 +21,10 @@ check("Yes/No share ignores blanks", {
 check("Date parsing (ISO + Excel serial)", {
   identical(epi_parse_date(c("2025-03-01", "45717", NA)), as.Date(c("2025-03-01", "2025-03-01", NA)))
 })
-check("Geography level: auto switches to province for one region", {
+check("Geography level: auto switches to province for one region or any province (v0.16.0)", {
   epi_geo_level("Auto", "SOUTH") == "Province" && epi_geo_level("Auto", c("SOUTH", "WEST")) == "Region" &&
-    epi_geo_level("Region", "SOUTH") == "Region"
+    epi_geo_level("Region", "SOUTH") == "Region" && epi_geo_level("Auto", NULL, "Kandahar") == "Province" &&
+    epi_geo_level("Auto", c("SOUTH", "WEST"), c("Kandahar", "Hirat")) == "Province" && epi_geo_level("Auto") == "Region"
 })
 check("Marker colours follow the marker, not its rank", {
   a <- epi_marker_colors(c("BCG", "Penta-3")); b <- epi_marker_colors(c("Penta-3", "BCG", "Measles-2"))
@@ -103,19 +104,23 @@ check("Deck builds with no data", {
   empty <- lapply(data, function(x) x[0, ])
   out <- file.path(tmp, "empty.pptx"); epi_build_deck(empty, out); file.exists(out)
 })
-check("Naveed Saeed EPI deck v7 builds (SOUTH): slides = manifest, 19-21 content slides + 4 dividers", {
+check("Naveed Saeed EPI deck v7 builds (SOUTH): slides = manifest, 21-23 content slides + 4 dividers", {
   out <- file.path(tmp, "review.pptx")
   epi_build_review_deck(data, out, filters = f, as_of = d$meta$fetched_at)
   n <- length(officer::read_pptx(out)); m <- nrow(epi_review_manifest())
   nd <- sum(epi_review_manifest()$module == ".rv_m_divider")
-  if (n == m && nd == 4 && (n - nd) >= 19 && (n - nd) <= 21) TRUE else paste(n, "slides, manifest", m)
+  if (n == m && nd == 4 && (n - nd) >= 21 && (n - nd) <= 23) TRUE else paste(n, "slides, manifest", m)
 })
 check("Naveed Saeed EPI deck v7: shared safety / completion helpers match the v6 formulas", {
   s <- data$session[format(data$session$VisitDate, "%Y-%m") == "2026-10", ]
   sf <- .rv_safety(s); z <- .rv_safety_province(s)
   bad <- sapply(c("expired", "vvm", "icepacks", "safety_box", "technique", "open_vial"),
                 function(k) if (k %in% c("expired", "vvm")) s[[k]] == "Yes" else s[[k]] == "No")
-  h <- data$health; o <- .rv_completion(h, "outreach"); h <- h[!duplicated(paste(h$DCode, h$Facility, h$Year, h$Month)), ]
+  # dedup (v0.9.0): latest Kobo _id with planned values per facility-month
+  h <- data$health; o <- .rv_completion(h, "outreach"); key <- paste(h$DCode, h$Facility, h$Year, h$Month)
+  hv <- !is.na(h$outreach_planned) | !is.na(h$mobile_planned); id <- suppressWarnings(as.numeric(as.character(h$kobo_id)))
+  ord <- order(key, !hv, -ifelse(is.na(id), -Inf, id), -as.numeric(h$VisitDate), -seq_len(nrow(h)))
+  h <- h[ord, ][!duplicated(key[ord]), ]
   ok <- !is.na(h$outreach_planned) & !is.na(h$outreach_conducted) & h$outreach_planned > 0
   pr <- .rv_completion_by(data$health, "outreach", "Province")
   sf$n == sum(rowSums(bad, na.rm = TRUE) > 0 & rowSums(!is.na(bad)) > 0) && sum(z$n) == sf$n &&
@@ -174,10 +179,58 @@ check("Region x month table totals match the record count", {
   t <- epi_region_month_table(data)
   t$Total[t$Region == "Total"] == sum(vapply(data, function(x) sum(!is.na(x$Region)), integer(1)))
 })
+check("Drill-down (v0.16.0): one region -> province rows that add up to the region", {
+  sd <- lapply(data, epi_filter, f = list(regions = "SOUTH"))
+  tp <- epi_region_month_table(sd, by = "Province"); tr <- epi_region_month_table(sd)
+  dp <- epi_district_region_month(sd, "2026-10", regions = "SOUTH", by = "Province")
+  dr <- epi_district_region_month(sd, "2026-10", regions = "SOUTH")
+  prov <- unique(epi_district_scope("SOUTH")$Province)
+  names(tp)[1] == "Province" && all(setdiff(tp$Province, "Total") %in% prov) &&
+    tp$Total[tp$Province == "Total"] == tr$Total[tr$Region == "Total"] &&
+    setequal(setdiff(dp$Province, "Total"), prov) &&
+    dp$Districts[dp$Province == "Total"] == dr$Districts[dr$Region == "Total"] &&
+    sum(dp$Districts[dp$Province != "Total"]) == dp$Districts[dp$Province == "Total"] &&
+    dp$`Any month`[dp$Province == "Total"] == dr$`Any month`[dr$Region == "Total"]
+})
 
 # 4. App server
+check("Admin data-access setting: default admin, saved value wins, env fallback (v0.14.0)", {
+  r <- file.path(tmp, "settings_root"); dir.create(r, showWarnings = FALSE)
+  old <- Sys.getenv("EPI_DATA_ACCESS", NA); on.exit(if (is.na(old)) Sys.unsetenv("EPI_DATA_ACCESS") else Sys.setenv(EPI_DATA_ACCESS = old))
+  Sys.unsetenv("EPI_DATA_ACCESS")
+  stopifnot(epi_data_access(r) == "admin")
+  Sys.setenv(EPI_DATA_ACCESS = "public"); stopifnot(epi_data_access(r) == "public")
+  epi_set_admin_setting("data_access", "admin", r); stopifnot(epi_data_access(r) == "admin")
+  epi_set_admin_setting("data_access", "public", r); stopifnot(epi_data_access(r) == "public")
+  Sys.setenv(EPI_DATA_ACCESS = "nonsense"); unlink(epi_admin_settings_file(r)); stopifnot(epi_data_access(r) == "admin")
+  TRUE
+})
+
+check("Admin settings v0.15.0: page access defaults, knowledge tips, idle / stale limits, activity log", {
+  r <- file.path(tmp, "settings_root2"); dir.create(r, showWarnings = FALSE)
+  for (v in c("EPI_PPT_ACCESS", "EPI_HELP_ACCESS", "EPI_TIPS", "EPI_TIPS_N", "EPI_TIPS_FILE", "EPI_ADMIN_IDLE_MIN", "EPI_STALE_DAYS", "EPI_ACTIVITY_LOG")) Sys.unsetenv(v)
+  stopifnot(epi_tab_access("ppt", r) == "public", epi_tab_access("help", r) == "public")
+  epi_set_admin_setting("access_ppt", "admin", r); stopifnot(epi_tab_access("ppt", r) == "admin")
+  stopifnot(epi_idle_minutes(r) == 30, epi_stale_days(r) == 7)
+  epi_set_admin_setting("idle_minutes", 2, r); stopifnot(epi_idle_minutes(r) == 30)      # out of range -> default
+  epi_set_admin_setting("idle_minutes", 15, r); stopifnot(epi_idle_minutes(r) == 15)
+  stopifnot(epi_tips_settings(r)$on, epi_tips_settings(r)$n == 4)
+  epi_set_admin_setting("tips_on", FALSE, r); epi_set_admin_setting("tips_n", 9, r)
+  tc <- epi_tips_settings(r); stopifnot(!tc$on, tc$n == 4)   # 9 out of range -> default
+  tp <- epi_read_tips(epi_root()); stopifnot(nrow(tp) >= 100, !anyDuplicated(tp$id), all(nzchar(tp$category)), all(nchar(tp$tip) <= 250))
+  Sys.setenv(EPI_ACTIVITY_LOG = file.path(r, "log.csv")); on.exit(Sys.unsetenv("EPI_ACTIVITY_LOG"))
+  epi_log_activity("Sign-in", "x, with comma", "abcdefghij", r); epi_log_activity("Sign-out", "manual", "abcdefghij", r)
+  l <- epi_read_activity(r); stopifnot(nrow(l) == 2, l$event[1] == "Sign-out", l$detail[2] == "x, with comma", l$session[1] == "abcdefgh")
+  TRUE
+})
+
 check("App server starts and renders", {
   Sys.setenv(EPI_PROJECT_ROOT = epi_root())
+  # keep the test away from the real admin settings and activity log
+  Sys.setenv(EPI_ADMIN_SETTINGS = file.path(tmp, "test_settings.rds"), EPI_ACTIVITY_LOG = file.path(tmp, "test_log.csv"),
+             ADMIN_PASSWORD = "test-password-123")
+  for (v in c("EPI_DATA_ACCESS", "EPI_PPT_ACCESS", "EPI_HELP_ACCESS")) Sys.unsetenv(v)
+  on.exit(Sys.unsetenv(c("EPI_ADMIN_SETTINGS", "EPI_ACTIVITY_LOG", "ADMIN_PASSWORD")))
   app <- shiny::shinyAppFile(file.path(epi_root(), "app.R"))
   ok <- TRUE
   shiny::testServer(app, {
@@ -185,7 +238,30 @@ check("App server starts and renders", {
                       c_markers = epi_default_markers, data_page = "health", ppt_pages = names(epi_pages))
     session$elapse(500)
     stopifnot(nrow(fdata()$health) == nrow(data$health), geo_level() == "Province")
-    output$h_metrics; output$h_microplan_bar; output$c_overall; output$c_table; output$data_tbl
+    output$h_metrics; output$h_microplan_bar; output$c_overall; output$c_table
+    # v0.14.0: raw records refused to a public session (default: Data = administrators only)
+    stopifnot(!data_allowed(), ppt_allowed(), inherits(tryCatch(output$data_tbl, error = function(e) e), "error"))
+    # v0.15.0: wrong passwords are logged and lock sign-in after 5; the right one signs in
+    for (i in 1:5) session$setInputs(admin_password = "wrong", admin_submit = i)
+    stopifnot(!is_admin(), !is.na(login_locked_until()))
+    login_locked_until(as.POSIXct(NA))
+    pw <- Sys.getenv("ADMIN_PASSWORD")   # app.R reloads .Renviron, so use whatever password is configured
+    if (nzchar(pw)) session$setInputs(admin_password = pw, admin_submit = 6) else is_admin(TRUE)
+    stopifnot(is_admin(), data_allowed()); output$data_tbl; output$admin_page; output$admin_data_status; output$admin_log
+    lg <- epi_read_activity(epi_root())
+    stopifnot(sum(lg$event == "Sign-in failed") == 5, any(lg$event == "Sign-in locked"), !nzchar(pw) || lg$event[1] == "Sign-in")
+    # settings saved from the Admin page reach the session (PowerPoint hidden, tips: 3 at a time)
+    session$setInputs(admin_access_data = "admin", admin_access_ppt = "admin", admin_access_help = "public", admin_save_access = 1)
+    stopifnot(nrow(tips_now()) == 4); output$tips_panel
+    session$setInputs(admin_tips_on = TRUE, admin_tips_n = 3, admin_save_tips = 1)
+    session$elapse(3500)
+    stopifnot(epi_tab_access("ppt", epi_root()) == "admin", nrow(tips_now()) == 3)
+    old <- tips_now()$id; session$setInputs(tips_more = 1); stopifnot(nrow(tips_now()) == 3, !any(tips_now()$id %in% old))
+    output$tips_panel; session$setInputs(tips_hide = 1); stopifnot(tips_hidden())
+    # idle sign-out: last activity 10 minutes ago, limit 5 minutes
+    session$setInputs(admin_idle_min = 5, admin_stale_days = 7, admin_save_other = 1); session$elapse(3500)
+    last_activity(Sys.time() - 600); session$elapse(31000)
+    stopifnot(!is_admin(), !ppt_allowed(), any(grepl("automatic", epi_read_activity(epi_root())$detail)))
     session$setInputs(home_pages = "all", comp_pages = "all", f_year = format(Sys.Date(), "%Y"))
     session$elapse(500)
     output$home_metrics; output$home_month; output$home_region_month; output$home_region_type; output$home_region_lines

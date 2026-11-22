@@ -52,7 +52,10 @@ data/                 EPI_Kobo_Data.xlsx (snapshot; used only until the first re
                       Historic/ (old files merged into every load)
 www/                  app.css + who-logo.svg (copied from PAKAFG_Surveillance)
 app_data/             kobo_cache.rds, historic_raw.rds (not in git)
-archive/ outputs/     raw Kobo downloads (last 5), built decks (not in git)
+archive/              kobo_downloads/ (raw Kobo exports, last 5; QA reads the newest header), code_v6/ (v6 code
+                      baseline + last approved v7 module, v0.12.0) - not in git
+outputs/presentations current Deck B v7 + its QA / validation files; Deck_B_EPI_Integrated_v6_Oct2026.pptx
+                      = reference for the QA v6 cross-checks (keep) - not in git
 ```
 
 ## Data decisions (do not change silently)
@@ -81,7 +84,10 @@ archive/ outputs/     raw Kobo downloads (last 5), built decks (not in git)
   the geography file when it matches ignoring case.
 - Community coverage = sum(vaccinated) / sum(children 12-23 m checked) (rows with children > 0).
   Drop-out = (Penta-1 - Penta-3) / Penta-1.
-- Bars by region; by province when exactly one region is selected (Power BI GeoAxis behaviour).
+- Bars and tables by region; by province when one region OR any province is selected (v0.16.0,
+  user: trickle-down; was one region only, Power BI GeoAxis). `epi_geo_level(choice, regions,
+  provinces)` drives the app pages, Home tables and both decks (`ctx$geo_level`) - never hard-code
+  "Region" in a grouping; the national deck (no filter) is still by region.
 - Deck B shows VVM stage 3/4 inverted ("sessions with no vaccines in VVM stage 3/4") so higher
   is better everywhere. RAG bands: >= 90% green, 75-89% amber, < 75% red.
 - Deliberate fixes vs Power BI: NGO supervision uses its own No measure (PBI used PEMT No); the
@@ -92,15 +98,35 @@ archive/ outputs/     raw Kobo downloads (last 5), built decks (not in git)
   provinces expected = all provinces of the selected regions in afg_geography.rds. Grid colours:
   0 = red, 1-4 = amber. Deck B counts districts instead (>= 1 checklist / districts in scope, on
   District Code).
-- Deck B ignores the Year/Month filters: report month + Jan..report month (YTD).
-- Deck B v7 figure rules (validated in v6, keep): national completion counts duplicate
-  facility-months once, provincial / regional completion uses all records; mobile supervision only
+- Deck B ignores the Year/Month filters: report month + Jan..report month (YTD); the
+  checklists-by-year slide (v0.10.0) uses every year up to the report month.
+- Deck B v7 figure rules (validated in v6, keep): completion counts a duplicate facility-month
+  once at every level (rule below); mobile supervision only
   where mobile sessions planned > 0, PEMT monthly and NGO quarterly never combined; safety
   exception = session with any of 6 priority items unfavourable, ranked only with >= 3 sessions
   (fewer = listed, not ranked); community maps need >= 10 children, other maps >= 3 observations;
   map classes valid band / low sample / not applicable / no observations kept distinct.
 - "Refresh from Kobo" is only on the Data page (avoid repeated clicks); the button disables
   itself until the download finishes.
+- Page access (v0.14.0 Data, v0.15.0 PowerPoint + Help; user's decision): the managed tabs
+  (`epi_managed_tabs`: data / ppt / help) are NOT in the static UI (`data_tab_ui`, `ppt_tab_ui`,
+  `help_tab_ui`); the server inserts / removes them per session (`tab_allowed(tab)` = access
+  "public" or signed-in admin). Access = Admin page setting (`app_data/admin_settings.rds`, key
+  `access_<tab>`) > `EPI_<DATA|PPT|HELP>_ACCESS` > default (data "admin", ppt / help "public")
+  (`epi_tab_access()`). Keep the server-side guards in `output$data_tbl`, `output$data_xlsx` and the
+  deck download handlers - hiding a tab alone is not security. PowerPoint hidden also hides the
+  `.epi-ppt-btn` buttons (custom message `epi-ppt-buttons`).
+- Admin (v0.15.0): sign-in locks 10 min after 5 wrong passwords (per session); idle sign-out
+  (`epi_idle_minutes`, JS input `epi_activity`); Data status card flags data older than
+  `epi_stale_days`; "Did you know?" tips (v0.16.0, replaced the announcement banner) from
+  `data/epi_tips.csv` (id, category, tip, source, active; `epi_read_tips`, `epi_tips_settings`),
+  random set per visit, plain text only - never render tips as HTML; every tip needs a source and
+  should be checked by the EPI team; settings variables are read with `.epi_env()` (strips
+  trailing `# comments` - R's .Renviron keeps them in the value);
+  activity log `app_data/activity_log.csv` via `epi_log_activity()` (no names / IPs). Everything in
+  app_data is lost on Connect Cloud restart - env variables are the durable fallback.
+  `EPI_ADMIN_SETTINGS` / `EPI_ACTIVITY_LOG` redirect the files (90_EPI_CHECK uses them; never let
+  the checks write into the real app_data).
 
 ## Deck conventions
 
@@ -110,6 +136,9 @@ archive/ outputs/     raw Kobo downloads (last 5), built decks (not in git)
 - Deck B (`epi_deck_review.R`): officer's default template resized to 16:9 at runtime. Text-box
   fills do not render on that template, so fills (bands, tiles, legend) are stretched solid PNGs
   (`.rv_rect`). Every slide: kicker, title, rule, footer, page number.
+- Both decks call `epi_free_shapes()` just before `print()` (v0.11.4): officer's `ph_location()`
+  shapes are untyped placeholders without geometry that PowerPoint will not move; keep that call
+  (it also adds a rectangle prstGeom to every sp / pic that has none, v0.11.5).
 - Neither deck has speaker notes (removed in v0.4.0). Deck B tables
   stretched to the content width with `.rv_fit()` (12.3 in, ~92% of the slide).
 - Deck B v7 (v0.6.0): ONE deck (no management-only / map-annex exports - user's choice). Slides
@@ -126,10 +155,48 @@ archive/ outputs/     raw Kobo downloads (last 5), built decks (not in git)
   panel in the 8th cell (exception count, expired / VVM, provinces to verify first, low-sample list).
   The combined exception map slide was dropped (user: too hard to explain, repeated the item maps);
   the exception rule and `.rv_safety*` helpers are unchanged and still feed findings, tracker, A2.
-- Completion dedup (v0.7.0, do not change silently): facility-month = District Code + facility +
-  year + month, first record kept, applied BEFORE splitting by region / province
-  (`.rv_dedup_fm`); levels must reconcile. Community "children 12-23 m" is an aggregate count -
-  there is no child-level age.
+- Completion dedup (v0.9.0, user's decision, do not change silently): facility-month = District
+  Code + facility + year + month; authoritative record = latest Kobo _id among records with planned
+  values (latest overall when none has values), applied BEFORE splitting by region / province
+  (`.rv_fm_keep` / `.rv_dedup_fm`, `.RV_DEDUP_RULE`); levels must reconcile. Every duplicate stays in
+  the audit (`.rv_completion_dups`: kept, same_values, same_date, reason). v0.7.0-0.8.0 kept the
+  first record in file order. Community "children 12-23 m" is an aggregate count - no child age
+  (verified 20 Nov 2026 against the deployed form, version of 14 May 2026, and the export; re-check
+  the asset JSON at api/v2/assets/<uid>/ if the form is redeployed - the deck cites that version).
+- v0.9.0 (review feedback): never remove a map or slide without the user's confirmation. Category
+  scores are labelled "Mean Favorable-Response Score (%)" (never all-criteria compliance); 90/75
+  colours are "Screening bands (not targets)"; blue bar over a map title (`priority = TRUE` in
+  `.rv_grid`) = priority indicator; year-to-date slides carry one Observation + one Verify line
+  (`.rv_obs`, no improvement / decline wording - months are cross-sectional). Annex A3 = session
+  questions; A1/A3 show n/N and records not counted. Tracker status comes from optional
+  `data/action_status.csv` (Issue, Status, optional Month, Verified_on), else "Awaiting
+  verification". QA writes a data-quality exceptions CSV (`epi_review_dq_exceptions`) and a
+  question dictionary CSV (`epi_review_question_dictionary`).
+- v0.10.0 (user request): 26 slides. Slide 4 = "Districts reached by each checklist" (3 district
+  maps, `.rv_m_reach`, v6 slide 4 restored). The year-to-date part opens with "Checklists by year
+  and checklist type" (`.rv_m_years`, manifest period `all` = every record up to the end of the
+  report month, `ctx$data_all`; report year labelled partial; Verify line names historic-file years).
+- v0.11.0 (user-confirmed): 25 slides. The one-map "Reporting presence and district gaps" slide is
+  removed; slide 3 (`.rv_m_reach`) has 3 maps (one per checklist) with its 3 classes (checklist this
+  month / none this month, earlier this year / none since January), a class table per checklist +
+  "Any checklist" row (`.rv_reporting`), and the largest gaps. Findings / tracker cite `district_reach`.
+  v0.11.2 (user): no legend chips on that slide - the coloured table headers are the map key; headers
+  name the unit ("Checklists submitted in Oct" = forms vs "Districts with a checklist in Oct" etc.).
+- v0.11.3 (review): counts of forms are "submitted checklists", never "visits", in slide text. The
+  completion slide reconciles submitted HC checklists -> facility-months (repeat submissions set
+  aside) -> counted + none planned + planned blank; QA checks both identities. The monthly and
+  by-year activity charts carry small white value labels.
+- v0.12.0 = user-approved release of that review round (25 slides). The validation .md lists the
+  round's changes. QA cross-checks figures against the v6 deck only when
+  `outputs/presentations/Deck_B_EPI_Integrated_v6_Oct2026.pptx` exists (it was removed from
+  outputs on 21 Nov 2026, put back for the final review); otherwise they are skipped and the report
+  says so.
+- v0.13.0 (user): the action tracker hides "Accountable function", "Target" and "Verification
+  status" for now (`.RV_TRACKER_HIDDEN`; empty it to show them again); headers come from
+  `.RV_TRACKER_HEAD` (#, Finding, Where, What to verify, Evidence needed to close, Source slide).
+  The tracker's # has no colour (the old red / amber was fixed per row, no rule). Question annexes
+  are titled "... questions: % favourable answers by region" (never "exact values") and use
+  "Left out of N" (blank / n/a), not "Not counted".
 
 ## Versioning
 

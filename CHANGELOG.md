@@ -1,5 +1,234 @@
 # Changelog
 
+## v0.16.0 — 2026-11-21
+
+User requests: knowledge tips instead of the announcement; province drill-down; settings fix.
+- "Did you know?" knowledge tips replace the v0.15.0 announcement banner (removed with its setting
+  and `EPI_ANNOUNCEMENT`). `data/epi_tips.csv` holds 144 short facts (id, category, tip, source,
+  active) in 29 categories - vaccine basics, cold chain, VVM, multi-dose vials, injection and
+  vaccine safety, the vaccine-preventable diseases, schedule, equity / zero-dose, communication,
+  planning, monitoring, supervision, vaccine management, history. Each cites a WHO / GPEI / IA2030
+  source; `active = FALSE` switches a tip off. A random set (default 4) is shown under the menu
+  at every visit; "More tips" draws others; "x" hides them for the visit. Admin card: show / hide,
+  1-6 tips at a time, counts by category, CSV download (`EPI_TIPS`, `EPI_TIPS_N`). Shown as plain
+  text. The tips should be reviewed by the EPI technical team before public use.
+- Drill-down (user: a region filter should show provinces): Auto grouping is now by province when
+  one region OR any province is selected (`epi_geo_level(choice, regions, provinces)`), in the app
+  and both decks. Deck B: "District reporting presence by {geo} and month" (province rows, lowest
+  province in the observation), supervision "Lowest province", tracker "Where" (outreach
+  completion and mobile supervision by province), YTD verify line. App Home: "Responses by month",
+  "Checklists by ... and type" and the monthly lines follow the same level, titles included.
+  `epi_region_month_table()` / `epi_district_region_month()` take `by`. National deck unchanged.
+- Fix: a `# comment` after a value in `.Renviron` (e.g. `EPI_HELP_ACCESS=admin   # Help page`) was
+  read as part of the value, so the setting fell back to its default (Help stayed public). Settings
+  variables now ignore trailing comments, quotes and spaces (`.epi_env`; not used for
+  ADMIN_PASSWORD). `.Renviron.example` puts comments on their own lines.
+- `Scripts/90_EPI_CHECK.R` (34 checks): tips file and settings, tips in the app session (count,
+  More tips, hide), geography rule with provinces, province rows adding up to the region.
+
+## v0.15.0 — 2026-11-21
+
+Admin page: more controls (user request: items 2, 3, 4, 5, 7 of the suggestions).
+- Data status (administrators): last Kobo download and its age, records per checklist, latest
+  visit date, raw exports kept, data source, historic files loaded; flagged amber when the data is
+  older than N days (default 7, setting / `EPI_STALE_DAYS`).
+- Page visibility: Data, PowerPoint and Help can each be "Administrators only" or "Everyone"
+  (replaces the v0.14.0 Data-access card; Data stays administrators-only by default, PowerPoint
+  and Help public). Hidden pages are not in the page for the public; the server inserts them per
+  session. PowerPoint hidden also hides the per-page "Export this page to PowerPoint" buttons and
+  refuses the deck downloads. Variables: `EPI_DATA_ACCESS`, `EPI_PPT_ACCESS`, `EPI_HELP_ACCESS`.
+- Automatic administrator sign-out after N minutes without activity (default 30, setting /
+  `EPI_ADMIN_IDLE_MIN`); the browser reports activity at most every 30 s.
+- Announcement banner: plain text (up to 300 characters), information or warning style, shown
+  under the menu on every page for every visitor (setting / `EPI_ANNOUNCEMENT`).
+- Activity log (`app_data/activity_log.csv`, last 5000 rows): sign-in, failed sign-in, lock-out,
+  sign-out (manual / automatic / browser closed), refresh from Kobo, data and deck downloads
+  (including refused ones), setting changes. Admin page shows the latest 200 and downloads the
+  CSV. Stores the first 8 characters of the session id only - no names or IP addresses.
+- On Connect Cloud, settings and the log saved by the app are lost on restart / redeploy; the
+  Admin page says so and names the variables to set. `.Renviron.example` lists them.
+- `EPI_ADMIN_SETTINGS` / `EPI_ACTIVITY_LOG` override the file locations (used by the checks).
+  `Scripts/90_EPI_CHECK.R` (33 checks): settings precedence and limits, the log, and in the app
+  server: 5 wrong passwords lock sign-in, sign-in, saving page visibility and the announcement,
+  and the idle sign-out.
+
+## v0.14.0 — 2026-11-21
+
+Admin: control who sees the raw data (user request).
+- New Admin card "Data access" (administrators only): Data tab for "Administrators only (hidden
+  from the public)" or "Everyone (public)". Default = administrators only. Saved in
+  `app_data/admin_settings.rds`; every open session picks the change up within a few seconds. On
+  Connect Cloud a saved setting is lost on restart / redeploy, so the variable `EPI_DATA_ACCESS`
+  (admin / public) sets the default (documented in `.Renviron.example` and on the Admin page).
+- The Data tab is no longer part of the page: the server inserts it only for users allowed to see
+  raw records and removes it again (e.g. when an administrator signs out or access is switched to
+  administrators only). Server-side guards: the record table and the Excel download refuse a user
+  without access even when requested directly (tested: direct download URL returns an error).
+- Admin page: new status tile "Data tab (raw records)"; role descriptions updated.
+- Sign-in: 5 wrong passwords lock sign-in for 10 minutes (per session).
+- Help page: Data tab access explained. `Scripts/90_EPI_CHECK.R`: setting precedence and the
+  public / administrator access to the record table (32 checks).
+
+## v0.13.0 — 2026-11-21
+
+User requests after the final review with the v6 deck; no figure changed.
+- Action tracker: "Accountable function", "Target" and "Verification status" hidden for now
+  (`.RV_TRACKER_HIDDEN`; still built, status still read from `data/action_status.csv`). Title
+  "Action tracker: follow-up for each finding", kicker "Follow-up actions". Headers in plain
+  language: #, Finding, Where (this month's figures), What to verify, Evidence needed to close,
+  Source slide, with a one-line definition under the table. The red / amber fills on the priority
+  number were fixed per row with no rule behind them and are removed; # = the finding's number on
+  the executive slide (same order). Executive-slide footer updated (no owners mentioned).
+- Question annexes (health-center and session): title "... questions: % favourable answers by
+  region" instead of "(exact values)"; column "Not counted" renamed "Left out of N" ("none" when
+  nothing is left out); the note defines %, n / N, blank and n/a.
+- QA: checks the hidden columns, the new headers and the annex titles.
+- Folder clean-up: old pilot decks (v1-v5, management / map-annex exports, early deck A / named
+  builds), old slide renders (outputs/render_v5*, render_v6*) and intermediate code backups removed;
+  9 unused functions removed from R/ (.rv_lines, .rv_scoring_defs, .rv_map_head, .rv_excluded_txt,
+  epi_text_on, epi_yn_matrix, epi_yn_trend, epi_coverage_trend, epi_yn_month_matrix).
+
+## v0.12.0 — 2026-11-21
+
+Release of the second review round (v0.11.1 - v0.11.5); Deck B v7, 25 slides, user-approved.
+Minor bump because v0.11.3 added slide content (reconciliation line, chart value labels); no
+figure changed in this round.
+- Validation report (`Deck_B_EPI_Integrated_v7_<Mon><YYYY>_Validation.md`): new section "Changes
+  for the second review round" (child age, districts-reached wording / key, completion
+  reconciliation, "submitted checklists", movable shapes); slide-mapping text for the
+  districts-reached slide updated (no separate legend); duplication log notes the two elements
+  replaced in v0.11.2 / v0.11.3 (no map or slide removed).
+- QA reports whether the v6 reference deck (`outputs/presentations/Deck_B_EPI_Integrated_v6_Oct2026.pptx`)
+  was found. Without it the v6 cross-checks are skipped (not failed); the report now says so.
+
+## v0.11.5 — 2026-11-21
+
+Fix (user: text boxes still could not be moved after v0.11.4).
+- Root cause: officer writes shapes without a geometry (`<a:prstGeom>`). As placeholders they
+  borrowed it from the layout; as plain text boxes (v0.11.4) they had none, so PowerPoint drew no
+  frame to drag and only the text could be selected. `epi_free_shapes()` now gives every text box
+  and picture without one a rectangle geometry (as PowerPoint's own text boxes have). Nothing on
+  the slides moves. QA checks that no shape or picture is left without a geometry.
+
+## v0.11.4 — 2026-11-21
+
+Fix (user report: text boxes could not be moved in PowerPoint).
+- officer::ph_location() wrote every free-placed text box, picture, table and chart as an untyped
+  placeholder (`<p:ph/>`, "no grouping" lock). PowerPoint treated them as body placeholders of a
+  layout that has none (autofit button, inherited hanging indent on wrapped lines, hard to move).
+  New `epi_free_shapes()` turns them into ordinary shapes (text boxes marked as text boxes) just
+  before saving, in both decks. Template title / body placeholders are untouched. Wrapped second
+  lines no longer indent by a few points; content and positions are unchanged. QA checks that no
+  untyped placeholder is left.
+
+## v0.11.3 — 2026-11-21
+
+Review feedback + user request; no numbers changed.
+- Outreach / mobile completion slide (High): a line under the tiles reconciles the submitted
+  health-center checklists with the facility-months (452 submitted -> 444 facility-months: 8 repeat
+  submissions of a facility-month set aside, 4 identical, 4 with different values; latest with
+  planned values kept). Each tile now shows facility-months = counted (planned > 0) + none planned +
+  planned blank (outreach 444 = 393 + 36 + 15; mobile 444 = 106 + 284 + 54). Maps slightly shorter
+  to make room; the bottom-left dedup note is replaced by the new line. QA checks both identities.
+- Monthly checklist activity slide (user): small value labels inside each bar segment, as on the
+  by-year slide.
+- Wording (Minor): "submitted checklists" instead of visits on the by-year and monthly slides
+  ("Counts are submitted checklists, not performance"; tiles "Health-center / Session / Community
+  checklists"); same tile labels on the executive summary; "N checklists submitted in Oct" under the
+  district-reach maps.
+
+## v0.11.2 — 2026-11-21
+
+Districts-reached slide (slide 3), wording and layout only, no numbers changed (user request).
+- Table headers name the unit: "Checklists submitted in Oct" (forms) vs "Districts with a
+  checklist in Oct", "Districts: none in Oct, some earlier this year", "Districts: none since
+  January" (the old "Checklists (Oct)" / "Checklist in Oct" looked alike but counted different
+  things).
+- Map legend chips removed (user's choice): the coloured table headers are the map key. A line
+  above the table says so ("Map colours = table header colours. Checklists = forms submitted;
+  other columns = districts (400 in scope)"); the red-is-a-reporting-gap line stays.
+
+## v0.11.1 — 2026-11-20
+
+Review recommendations (wording only, no numbers changed).
+- Child age (community slide, definitions, data-quality report): verified against the deployed
+  Kobo form (asset definition via the Kobo API, version deployed 14 May 2026: 154 rows, no repeat
+  group, no age / Age_Months field; community section = aggregate counts "children checked aged
+  12-23 months" + antigen totals) and the EPI_BACKUP export (144 columns, no age column). The
+  older form versions (129 since Sep 2024) are not readable without an API token. Wording now
+  cites the deployed form; QA checks the export header for an age column.
+- Districts-reached slide: "Red = no checklist submitted (a reporting gap), not poor EPI
+  performance" beside the legend; footer says colours show submission, not performance.
+
+## v0.11.0 — 2026-11-20
+
+Request (user-confirmed removal): drop slide 3 and put its content on the districts-reached slide.
+- Removed "Reporting presence and district gaps" (one combined district map, 3 tiles, table,
+  gaps). Deck 26 -> 25 slides; Overview = slides 1-3.
+- Slide 3 "Districts reached by each checklist": the 3 maps (health center, session, community)
+  now use the same classes as the removed slide - checklist in the report month / none this
+  month (some earlier this year) / none since January - with one shared legend. Below: a table
+  with checklists and districts (n, %) per class for each checklist type plus "Any checklist"
+  (the removed slide's tiles), and the largest gaps this month (provinces, no-checklist provinces).
+- Executive findings and the action tracker now cite this slide. No calculation changes.
+
+## v0.10.1 — 2026-11-20
+
+- Deck B slide 16 (checklists by year): small value labels (8 pt, white) inside every bar
+  segment; footer note reads "2026 covers Jan-Oct only". No numbers changed.
+
+## v0.10.0 — 2026-11-20
+
+Request: add two Deck B slides, all other slides unchanged (deck 24 -> 26 slides).
+- Slide 4 "Districts reached by each checklist" (restored v6 slide 4, module `.rv_m_reach`):
+  3 district maps (health center, session, community), blue = at least one visit in the report
+  month; districts reached / districts in scope and visits per checklist (Oct 2026: 225 (56%),
+  101 (25%), 94 (24%); 452 / 156 / 158 visits). Overview part is now slides 1-4.
+- Slide 16 "Checklists by year and checklist type" (module `.rv_m_years`), first slide of the
+  year-to-date part: same layout as the monthly activity slide, by calendar year, all records
+  up to the end of the report month (new manifest period `all`; report year marked partial,
+  e.g. "2026 (Jan-Oct)"). Observation = report-year count and highest / lowest full year;
+  Verify = counts are visits captured, years from historic files are named, partial year.
+- Year-to-date divider text mentions the yearly slide. QA: figure checks for both slides,
+  position checks, content-slide range 21-23. No calculation changes on other slides.
+
+## v0.9.0 — 2026-11-20
+
+Request: apply the 11-point analytics review feedback; no map or slide removed without
+confirmation. User decisions: dedup = latest submission with values; keep all 8 antigen maps
+(emphasise 4); single deck (no compact export); combined safety map stays removed.
+
+**Numbers that change**
+- Duplicate facility-months (8 pairs in Oct 2026): authoritative record is now the latest Kobo
+  _id with planned values (was: first record in file order). National outreach 6,371/6,851 ->
+  6,395/6,877 (93% both); mobile 1,148/1,223 -> 1,173/1,250 (94% both). Samangan "Dehi" now
+  counts the 30/30 record instead of the blank one. Levels still reconcile.
+
+**Deck B (24 slides = 20 content + 4 dividers; nothing removed)**
+- Category scores labelled "Mean Favorable-Response Score (%)", stated as not all-criteria
+  compliance (health-center and session maps, trend tables, definitions).
+- New annex A3: session questions by region with n/N and records not counted; A1 gains the
+  "Not counted" column (blank / not applicable).
+- Map and trend legends labelled "Screening bands (not targets)".
+- Blue bar marks priority indicators: readiness, defaulter follow-up and vaccinator training
+  (slide 6); administration/safety and readiness (slide 9); the 6 priority safety items (slide
+  10); Penta-3, Measles-1, BCG and card (slide 12, now in a larger top row; all 8 maps kept).
+- Slide 6: training 366/452 with assessments and blanks stated; lowest Badakhshan 8/17 (47%).
+- Slide 10: AEFI awareness muted and marked "separate, not in the 14"; the expired-vaccine
+  session is named (Hilmand, Kajaki CHC, 17 Oct).
+- Slides 15-19: one Observation and one Verify line each (figures from the slide's own helper);
+  wording avoids improvement / decline claims (months are cross-sectional).
+- Action tracker: "Verification status" column (optional data/action_status.csv, else
+  "Awaiting verification"); register A2 shows the Kobo _id and the status line.
+- Definitions slide rewritten for the above, plus a note that child age is not collected.
+
+**QA / outputs**
+- 03_review_deck_qa.R: 189 checks (new: labels, bands, observations and their figures, wording,
+  denominators, AEFI separation, status, annex values, independent dedup). Writes
+  `Deck_B_v7_data_quality_exceptions_<Mon><YYYY>.csv` and `Deck_B_v7_question_dictionary_<Mon><YYYY>.csv`;
+  the validation .md has a change list and a data-quality summary.
+- 90_EPI_CHECK.R: completion helper test uses the new dedup rule.
+
 ## v0.8.0 — 2026-11-20
 
 Request: the "Priority vaccine-safety exceptions" slide is hard to explain - redesign without

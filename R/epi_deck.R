@@ -227,7 +227,7 @@ epi_build_deck <- function(data, file, pages = names(epi_pages), filters = list(
                            markers = epi_default_markers, as_of = NA, paths = epi_paths(), progress = NULL) {
   step <- function(msg) if (is.function(progress)) progress(msg)
   ctx <- list(data = data, pages = pages, regions = filters$regions,
-              geo_level = epi_geo_level(geo_choice, filters$regions), markers = markers, as_of = as_of,
+              geo_level = epi_geo_level(geo_choice, filters$regions, filters$provinces), markers = markers, as_of = as_of,
               filter_label = epi_filter_label(filters),
               source_note = epi_source_note(data))
   pres <- officer::read_pptx(paths$template)
@@ -273,6 +273,47 @@ epi_build_deck <- function(data, file, pages = names(epi_pages), filters = list(
     }
   }
   step("Writing file")
+  pres <- epi_free_shapes(pres)
   print(pres, target = file)
   invisible(file)
+}
+
+# officer::ph_location() writes every free-placed text box, picture, table and chart as an
+# untyped placeholder (<p:ph/> + noGrp lock). PowerPoint then treats them as body placeholders
+# of a layout that has none: autofit button, inherited hanging indent, awkward to move.
+# v0.11.4: turn them into ordinary shapes (text boxes get txBox="1"). Typed placeholders
+# (title, body, ... from the template layouts) are left alone. Edits the slide XML in memory;
+# officer writes it out on print().
+epi_free_shapes <- function(pres) {
+  ns <- c(p = "http://schemas.openxmlformats.org/presentationml/2006/main",
+          a = "http://schemas.openxmlformats.org/drawingml/2006/main")
+  for (i in seq_len(length(pres))) {
+    doc <- pres$slide$get_slide(i)$get()
+    for (ph in xml2::xml_find_all(doc, "//p:nvPr/p:ph[not(@type) and not(@idx)]", ns)) {
+      nv <- xml2::xml_parent(xml2::xml_parent(ph))          # p:nvSpPr / p:nvPicPr / p:nvGraphicFramePr
+      xml2::xml_remove(ph)
+      cnv <- xml2::xml_child(nv, 2)                         # p:cNvSpPr / p:cNvPicPr / p:cNvGraphicFramePr
+      for (lk in xml2::xml_find_all(cnv, "./*[@noGrp]", ns)) {
+        xml2::xml_set_attr(lk, "noGrp", NULL)
+        if (!length(xml2::xml_attrs(lk))) xml2::xml_remove(lk)
+      }
+      if (xml2::xml_name(nv) == "nvSpPr") {
+        xml2::xml_set_attr(cnv, "txBox", "1")
+        # As a placeholder the first line started at 0 (inherited hanging indent cancelled
+        # officer's small left padding). marL = 0 keeps that position, so no line wraps
+        # earlier than before and wrapped lines are flush with the first.
+        for (pp in xml2::xml_find_all(xml2::xml_parent(nv), "./p:txBody/a:p/a:pPr[not(@indent)]", ns))
+          xml2::xml_set_attr(pp, "marL", "0")
+      }
+    }
+    # v0.11.5: officer writes no geometry; a placeholder borrowed it from the layout, a plain shape
+    # without one has no frame to grab (only its text can be selected). Give it a rectangle.
+    for (sp in xml2::xml_find_all(doc, "//p:sp/p:spPr[not(a:prstGeom) and not(a:custGeom)] | //p:pic/p:spPr[not(a:prstGeom) and not(a:custGeom)]", ns)) {
+      xf <- xml2::xml_find_first(sp, "./a:xfrm", ns)
+      g <- if (inherits(xf, "xml_missing")) xml2::xml_add_child(sp, "a:prstGeom", prst = "rect", .where = 0)
+           else xml2::xml_add_sibling(xf, "a:prstGeom", prst = "rect", .where = "after")
+      xml2::xml_add_child(g, "a:avLst")
+    }
+  }
+  pres
 }
