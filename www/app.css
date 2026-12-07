@@ -51,12 +51,8 @@ body {
 }
 
 .navbar-who-logo {
-  height: 26px;
+  height: 31.2px;
   width: auto;
-  padding: 3px;
-  background: #ffffff;
-  border-radius: 6px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
 }
 
 .navbar-brand-sep {

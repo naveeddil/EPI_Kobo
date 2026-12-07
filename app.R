@@ -247,7 +247,7 @@ ui <- tagList(
 
   navbarPage(
     title = tags$span(class = "navbar-brand-content",
-                      tags$img(src = asset_cache_bust("who-logo.svg"), alt = "WHO logo", class = "navbar-who-logo"),
+                      tags$img(src = asset_cache_bust("who-logo-white.png"), alt = "WHO logo", class = "navbar-who-logo"),
                       tags$span(class = "navbar-brand-sep", "|"), "ROUTINE EPI",
                       tags$span(class = "navbar-menu-version", paste0("v", app_version))),
     id = "main_nav", theme = app_theme, collapsible = TRUE, windowTitle = "Routine EPI Dashboard",
