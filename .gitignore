@@ -9,3 +9,4 @@ archive/
 outputs/
 rsconnect/
 data/
+reference/powerbi/*.pbix
