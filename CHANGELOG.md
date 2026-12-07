@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.17.0 — 2026-12-07
+
+User request: keep the data fresh on Posit Connect Cloud without anyone pressing Refresh.
+- Automatic update from Kobo: when someone opens the app and the last Kobo download is more than
+  48 hours old, the visitor sees "Updating data from Kobo" while the EPI_BACKUP export downloads in
+  a background R process (`callr`, new dependency); the app keeps answering other visitors. When it
+  finishes every open page switches to the new data; visitors after that use it until it is 48
+  hours old again. They can close the dialog and keep using the current data meanwhile. A failed
+  download (Kobo down, 404...) leaves the current data, shows a warning and is not retried for 30
+  minutes. Only one download at a time (per process; a lock file across processes).
+- Admin > Session and data settings: "Update from Kobo automatically ... older than (hours, 0 =
+  off)", default 48 (`EPI_AUTO_REFRESH_HOURS`, 0-720). Admin > Data status shows when the next
+  update is due and the last automatic attempt. Starts, results and failures go to the activity log.
+- Every open session now reloads `app_data/kobo_cache.rds` when it changes, so a "Refresh from
+  Kobo" by an administrator also reaches the other open sessions (before: only the admin's).
+  The Refresh button tells the admin when an automatic update is already running.
+- Header status shows "updating from Kobo..." while a download runs; Help and Data pages explain it.
+- `Scripts/90_EPI_CHECK.R` (35 checks): setting, data age, background job with test workers (one at
+  a time, lock, failure, 30-minute wait); the app test runs with the automatic update off.
+
+## v0.16.1 — 2026-11-22
+
+User request: keep the tips file out of the data folder.
+- The knowledge tips moved from `data/epi_tips.csv` to `app_data/epi_tips.csv` (`epi_tips_file()`;
+  `EPI_TIPS_FILE` still overrides). `app_data` is git-ignored but deployed, so the tips go to
+  Posit but not to git. Admin page note and docs updated; tips unchanged (144).
+
 ## v0.16.0 — 2026-11-21
 
 User requests: knowledge tips instead of the announcement; province drill-down; settings fix.

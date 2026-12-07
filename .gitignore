@@ -1,4 +1,6 @@
 .Renviron
+.Renviron.example
+.gitignore
 .Rhistory
 .RData
 .Rproj.user/
@@ -6,3 +8,4 @@ app_data/
 archive/
 outputs/
 rsconnect/
+data/

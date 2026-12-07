@@ -84,6 +84,75 @@ epi_refresh_from_kobo <- function(paths = epi_paths(), url = epi_kobo_url()) {
   data
 }
 
+# ---- Automatic update (v0.17.0) ----------------------------------------------------
+# When a visitor opens the app and the last Kobo download is older than
+# epi_auto_refresh_hours(), the export is downloaded again in a separate R process
+# (callr), so the app keeps answering. The child writes app_data/kobo_cache.rds like
+# the button does; every open session watches that file and reloads it (app.R).
+# One download at a time per R process (state below, shared by all sessions); a lock
+# file in app_data keeps a second R process from starting another one. After a failed
+# attempt the next one waits retry_minutes, so Kobo is not asked on every visit.
+.epi_auto <- new.env(parent = emptyenv())
+.epi_auto$proc <- NULL; .epi_auto$started <- NULL; .epi_auto$last <- NULL; .epi_auto$lock <- NULL
+
+# Hours since the last Kobo download; Inf when the data is not from Kobo (snapshot / none)
+epi_data_age_hours <- function(meta) {
+  t <- meta$fetched_at
+  if (is.null(t) || length(t) != 1 || is.na(t) || !grepl("^Kobo", meta$source %||% "")) return(Inf)
+  as.numeric(difftime(Sys.time(), t, units = "hours"))
+}
+
+.epi_refresh_lock <- function(paths) file.path(dirname(paths$cache), "kobo_refresh.lock")
+
+# Runs in the child R process: same steps as Scripts/01_refresh_from_kobo.R
+.epi_auto_worker <- function(root, url) {
+  Sys.setenv(EPI_PROJECT_ROOT = root)
+  source(file.path(root, "R", "epi_load.R"))
+  epi_source_all(root)
+  d <- epi_refresh_from_kobo(epi_paths(root), url)
+  list(rows = d$meta$rows, seconds = d$meta$seconds,
+       n = c(health = nrow(d$health), session = nrow(d$session), community = nrow(d$community)))
+}
+
+# Collects a finished download. just_finished = TRUE only for the call that collected it
+# (that caller logs it). last = list(time, started, ok, msg, result).
+epi_auto_refresh_status <- function() {
+  p <- .epi_auto$proc
+  done <- FALSE
+  if (!is.null(p) && !p$is_alive()) {
+    res <- tryCatch(p$get_result(), error = function(e) e)
+    ok <- !inherits(res, "error")
+    msg <- if (ok) NULL else {
+      e <- res; while (!is.null(e$parent)) e <- e$parent   # callr wraps the child's error
+      gsub("\\s+", " ", conditionMessage(e))
+    }
+    .epi_auto$last <- list(time = Sys.time(), started = .epi_auto$started, ok = ok, msg = msg, result = if (ok) res)
+    .epi_auto$proc <- NULL
+    if (!is.null(.epi_auto$lock)) unlink(.epi_auto$lock)
+    done <- TRUE
+  }
+  list(running = !is.null(.epi_auto$proc), started = .epi_auto$started, last = .epi_auto$last, just_finished = done)
+}
+
+# Starts the background download. Returns "started", "running" (this process is already
+# downloading), "elsewhere" (another R process holds a fresh lock) or "wait" (the last
+# attempt failed less than retry_minutes ago).
+epi_auto_refresh_start <- function(paths = epi_paths(), url = epi_kobo_url(), worker = .epi_auto_worker,
+                                   retry_minutes = 30, lock_minutes = 20) {
+  st <- epi_auto_refresh_status()
+  if (st$running) return("running")
+  last <- st$last
+  if (!is.null(last) && !last$ok && as.numeric(difftime(Sys.time(), last$time, units = "mins")) < retry_minutes) return("wait")
+  lock <- .epi_refresh_lock(paths)
+  if (file.exists(lock) && as.numeric(difftime(Sys.time(), file.mtime(lock), units = "mins")) < lock_minutes) return("elsewhere")
+  dir.create(dirname(lock), recursive = TRUE, showWarnings = FALSE)
+  writeLines(format(Sys.time(), "%Y-%m-%d %H:%M:%S"), lock)
+  .epi_auto$lock <- lock
+  .epi_auto$started <- Sys.time()
+  .epi_auto$proc <- callr::r_bg(worker, args = list(root = paths$root, url = url), supervise = TRUE)
+  "started"
+}
+
 epi_save_cache <- function(data, paths = epi_paths()) {
   dir.create(dirname(paths$cache), recursive = TRUE, showWarnings = FALSE)
   tmp <- paste0(paths$cache, ".tmp")

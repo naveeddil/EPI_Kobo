@@ -51,7 +51,7 @@ reference/            geography/afg_geography.rds, epi_template.pptx, powerbi/ (
 data/                 EPI_Kobo_Data.xlsx (snapshot; used only until the first refresh),
                       Historic/ (old files merged into every load)
 www/                  app.css + who-logo.svg (copied from PAKAFG_Surveillance)
-app_data/             kobo_cache.rds, historic_raw.rds (not in git)
+app_data/             kobo_cache.rds, historic_raw.rds, epi_tips.csv (not in git; deployed)
 archive/              kobo_downloads/ (raw Kobo exports, last 5; QA reads the newest header), code_v6/ (v6 code
                       baseline + last approved v7 module, v0.12.0) - not in git
 outputs/presentations current Deck B v7 + its QA / validation files; Deck_B_EPI_Integrated_v6_Oct2026.pptx
@@ -108,6 +108,17 @@ outputs/presentations current Deck B v7 + its QA / validation files; Deck_B_EPI_
   map classes valid band / low sample / not applicable / no observations kept distinct.
 - "Refresh from Kobo" is only on the Data page (avoid repeated clicks); the button disables
   itself until the download finishes.
+- Automatic update (v0.17.0, user's design): when a session starts and the last Kobo download
+  is older than `epi_auto_refresh_hours()` (Admin setting `auto_refresh_hours` >
+  `EPI_AUTO_REFRESH_HOURS` > 48; 0 = off; a snapshot counts as too old), the export is downloaded
+  in a callr child process (`epi_auto_refresh_start` / `epi_auto_refresh_status`, state in
+  `.epi_auto`, one per R process; lock `app_data/kobo_refresh.lock`, 20 min; after a failure no new
+  attempt for 30 min). The visitor gets an "Updating data from Kobo" dialog (can continue with the
+  current data). Every session watches the cache file's mtime and reloads it, so the new data (or a
+  Refresh-button download) reaches all open sessions; later visitors read the cache. Posit Connect
+  Cloud cannot schedule a Shiny app, and app_data written at runtime is lost on restart, so this
+  check on visit is what keeps the data fresh. 90_EPI_CHECK sets the hours to 0 for the app test
+  (never downloads) and tests the job with fake workers.
 - Page access (v0.14.0 Data, v0.15.0 PowerPoint + Help; user's decision): the managed tabs
   (`epi_managed_tabs`: data / ppt / help) are NOT in the static UI (`data_tab_ui`, `ppt_tab_ui`,
   `help_tab_ui`); the server inserts / removes them per session (`tab_allowed(tab)` = access
@@ -119,12 +130,14 @@ outputs/presentations current Deck B v7 + its QA / validation files; Deck_B_EPI_
 - Admin (v0.15.0): sign-in locks 10 min after 5 wrong passwords (per session); idle sign-out
   (`epi_idle_minutes`, JS input `epi_activity`); Data status card flags data older than
   `epi_stale_days`; "Did you know?" tips (v0.16.0, replaced the announcement banner) from
-  `data/epi_tips.csv` (id, category, tip, source, active; `epi_read_tips`, `epi_tips_settings`),
+  `app_data/epi_tips.csv` (v0.16.1, was data/; deployed with app_data, not in git; id, category,
+  tip, source, active; `epi_read_tips`, `epi_tips_settings`),
   random set per visit, plain text only - never render tips as HTML; every tip needs a source and
   should be checked by the EPI team; settings variables are read with `.epi_env()` (strips
   trailing `# comments` - R's .Renviron keeps them in the value);
   activity log `app_data/activity_log.csv` via `epi_log_activity()` (no names / IPs). Everything in
-  app_data is lost on Connect Cloud restart - env variables are the durable fallback.
+  app_data written while the app runs is lost on Connect Cloud restart (deployed files such as the
+  tips come back) - env variables are the durable fallback.
   `EPI_ADMIN_SETTINGS` / `EPI_ACTIVITY_LOG` redirect the files (90_EPI_CHECK uses them; never let
   the checks write into the real app_data).
 

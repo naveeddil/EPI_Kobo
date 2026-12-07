@@ -224,6 +224,33 @@ check("Admin settings v0.15.0: page access defaults, knowledge tips, idle / stal
   TRUE
 })
 
+check("Automatic update (v0.17.0): setting, data age, one background download at a time, lock, retry wait", {
+  r <- file.path(tmp, "auto_root"); dir.create(file.path(r, "app_data"), recursive = TRUE, showWarnings = FALSE)
+  old_env <- Sys.getenv("EPI_AUTO_REFRESH_HOURS", NA); Sys.unsetenv("EPI_AUTO_REFRESH_HOURS")
+  on.exit(if (!is.na(old_env)) Sys.setenv(EPI_AUTO_REFRESH_HOURS = old_env))
+  stopifnot(epi_auto_refresh_hours(r) == 48)
+  epi_set_admin_setting("auto_refresh_hours", 0, r); stopifnot(epi_auto_refresh_hours(r) == 0)
+  epi_set_admin_setting("auto_refresh_hours", 9999, r); stopifnot(epi_auto_refresh_hours(r) == 48)   # out of range -> default
+  stopifnot(is.infinite(epi_data_age_hours(list(source = "Snapshot data/EPI_Kobo_Data.xlsx", fetched_at = Sys.time()))),
+            is.infinite(epi_data_age_hours(list(source = "Kobo API", fetched_at = NA))),
+            abs(epi_data_age_hours(list(source = "Kobo API (export EPI_BACKUP)", fetched_at = Sys.time() - 50 * 3600)) - 50) < 0.1)
+  p <- list(root = r, cache = file.path(r, "app_data", "kobo_cache.rds"))
+  wait_done <- function() { for (i in 1:120) { if (!epi_auto_refresh_status()$running) break; Sys.sleep(0.5) }; .epi_auto$last }
+  .epi_auto$last <- NULL
+  ok_worker <- function(root, url) { Sys.sleep(1); saveRDS(list(x = 1), file.path(root, "app_data", "kobo_cache.rds")); list(rows = 7L, seconds = 1) }
+  stopifnot(epi_auto_refresh_start(p, "u", ok_worker) == "started", file.exists(.epi_refresh_lock(p)),
+            epi_auto_refresh_start(p, "u", ok_worker) == "running")
+  l <- wait_done()
+  stopifnot(l$ok, l$result$rows == 7L, file.exists(p$cache), !file.exists(.epi_refresh_lock(p)))
+  writeLines("x", .epi_refresh_lock(p)); stopifnot(epi_auto_refresh_start(p, "u", ok_worker) == "elsewhere"); unlink(.epi_refresh_lock(p))
+  bad_worker <- function(root, url) stop("Kobo said no")
+  stopifnot(epi_auto_refresh_start(p, "u", bad_worker) == "started")
+  l <- wait_done()
+  stopifnot(!l$ok, grepl("Kobo said no", l$msg), epi_auto_refresh_start(p, "u", ok_worker) == "wait")
+  .epi_auto$last <- NULL
+  TRUE
+})
+
 check("App server starts and renders", {
   Sys.setenv(EPI_PROJECT_ROOT = epi_root())
   # keep the test away from the real admin settings and activity log
@@ -231,6 +258,7 @@ check("App server starts and renders", {
              ADMIN_PASSWORD = "test-password-123")
   for (v in c("EPI_DATA_ACCESS", "EPI_PPT_ACCESS", "EPI_HELP_ACCESS")) Sys.unsetenv(v)
   on.exit(Sys.unsetenv(c("EPI_ADMIN_SETTINGS", "EPI_ACTIVITY_LOG", "ADMIN_PASSWORD")))
+  epi_set_admin_setting("auto_refresh_hours", 0, epi_root())   # v0.17.0: never download from Kobo in the checks
   app <- shiny::shinyAppFile(file.path(epi_root(), "app.R"))
   ok <- TRUE
   shiny::testServer(app, {
@@ -259,7 +287,9 @@ check("App server starts and renders", {
     old <- tips_now()$id; session$setInputs(tips_more = 1); stopifnot(nrow(tips_now()) == 3, !any(tips_now()$id %in% old))
     output$tips_panel; session$setInputs(tips_hide = 1); stopifnot(tips_hidden())
     # idle sign-out: last activity 10 minutes ago, limit 5 minutes
-    session$setInputs(admin_idle_min = 5, admin_stale_days = 7, admin_save_other = 1); session$elapse(3500)
+    stopifnot(!auto_wait(), !epi_auto_refresh_status()$running); output$data_status
+    session$setInputs(admin_idle_min = 5, admin_stale_days = 7, admin_auto_hours = 0, admin_save_other = 1); session$elapse(3500)
+    stopifnot(epi_auto_refresh_hours(epi_root()) == 0)
     last_activity(Sys.time() - 600); session$elapse(31000)
     stopifnot(!is_admin(), !ppt_allowed(), any(grepl("automatic", epi_read_activity(epi_root())$detail)))
     session$setInputs(home_pages = "all", comp_pages = "all", f_year = format(Sys.Date(), "%Y"))

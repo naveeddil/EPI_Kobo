@@ -10,9 +10,10 @@ id = "01a1f226-51d5-c7be-5ef8-d80fc9e43b5c"
 dashboard_url = "https://connect.posit.cloud/naveedsaeed/content/01a1f226-51d5-c7be-5ef8-d80fc9e43b5c"
 direct_url = "https://01a1f226-51d5-c7be-5ef8-d80fc9e43b5c.share.connect.posit.cloud"
 logs_url = "https://connect.posit.cloud/naveedsaeed/content/01a1f226-51d5-c7be-5ef8-d80fc9e43b5c/history"
-deployed_at = "2026-11-19T06:14:20.483Z"
-bundle_id = "01a1f270-d29f-19c7-4d3e-ef7e0ef8836c"
+deployed_at = "2026-12-07T10:00:31.688Z"
+bundle_id = "01a24ff2-495b-d43a-c71c-7852523be9f3"
 files = [
+    ".Renviron",
     ".Renviron.example",
     ".gitignore",
     ".posit/publish/Routine EPI Monitoring & Suppo-H8SU.toml",
@@ -25,6 +26,7 @@ files = [
     "R/epi_config.R",
     "R/epi_deck.R",
     "R/epi_deck_review.R",
+    "R/epi_deck_review_v7.R",
     "R/epi_geo.R",
     "R/epi_historic.R",
     "R/epi_indicators.R",
@@ -33,14 +35,27 @@ files = [
     "RUN_WEB_APP.R",
     "Scripts/01_refresh_from_kobo.R",
     "Scripts/02_build_presentation.R",
+    "Scripts/03_review_deck_qa.R",
     "Scripts/90_EPI_CHECK.R",
     "VERSION",
     "app.R",
+    "app_data/activity_log.csv",
+    "app_data/epi_tips.csv",
     "app_data/historic_raw.rds",
     "app_data/kobo_cache.rds",
-    "outputs/presentations/Routine_EPI_Dashboard_2026_YTD.pptx",
-    "outputs/presentations/Routine_EPI_Management_Review_20261118_174438.pptx",
-    "outputs/presentations/Routine_EPI_Management_Review_Oct2026.pptx",
+    "outputs/presentations/Deck_B_EPI_Integrated_v6_Oct2026.pptx",
+    "outputs/presentations/Deck_B_EPI_Integrated_v6_Validation.md",
+    "outputs/presentations/Deck_B_EPI_Integrated_v7_Oct2026.pptx",
+    "outputs/presentations/Deck_B_EPI_Integrated_v7_Oct2026_Validation.md",
+    "outputs/presentations/Deck_B_v7_build_log.csv",
+    "outputs/presentations/Deck_B_v7_data_quality_exceptions_Oct2026.csv",
+    "outputs/presentations/Deck_B_v7_duplicate_facility_months.csv",
+    "outputs/presentations/Deck_B_v7_manifest.csv",
+    "outputs/presentations/Deck_B_v7_qa_results.csv",
+    "outputs/presentations/Deck_B_v7_question_dictionary_Oct2026.csv",
+    "outputs/presentations/Deck_B_v7_slide_mapping.csv",
+    "outputs/presentations/EPI_Supervision_Deck_20261121_110456.pptx",
+    "outputs/presentations/EPI_Supervision_Deck_20261122_081729.pptx",
     "reference/epi_template.pptx",
     "reference/geography/afg_geography.rds",
     "reference/powerbi/Deneb_Coverage_Map_Vega.json",
@@ -86,6 +101,7 @@ files = [
     "/app_data",
     "!/data/Historic",
     "!/data/EPI_Kobo_Data.xlsx",
+    "/.Renviron",
 ]
 validate = true
 product_type = "connect_cloud"
@@ -637,6 +653,47 @@ roxygen_note = "7.2.3"
 needs_compilation = "yes"
 author = "Winston Chang [aut, cre], Posit Software, PBC [cph, fnd]"
 maintainer = "Winston Chang <winston@posit.co>"
+repository = "CRAN"
+
+[renv.packages.callr]
+package = "callr"
+version = "3.8.0"
+source = "Repository"
+title = "Call R from R"
+"authors@r" = "c( person(\"Gábor\", \"Csárdi\", , \"csardi.gabor@gmail.com\", role = c(\"aut\", \"cre\", \"cph\"), comment = c(ORCID = \"0000-0001-7098-9676\")), person(\"Winston\", \"Chang\", role = \"aut\"), person(\"Posit Software, PBC\", role = c(\"cph\", \"fnd\"), comment = c(ROR = \"03wc8by49\")), person(\"Ascent Digital Services\", role = c(\"cph\", \"fnd\")) )"
+description = "It is sometimes useful to perform a computation in a separate R process, without affecting the current R process at all.  This packages does exactly that."
+license = "MIT + file LICENSE"
+url = "https://callr.r-lib.org, https://github.com/r-lib/callr"
+bug_reports = "https://github.com/r-lib/callr/issues"
+depends = [
+    "R (>= 3.4)",
+]
+imports = [
+    "otel (>= 0.2.0)",
+    "processx (>= 3.6.1)",
+    "R6",
+    "utils",
+]
+suggests = [
+    "asciicast (>= 2.3.1)",
+    "carrier",
+    "cli (>= 1.1.0)",
+    "otelsdk (>= 0.2.0)",
+    "ps",
+    "rprojroot",
+    "spelling",
+    "testthat (>= 3.2.0)",
+    "withr (>= 2.3.0)",
+]
+"config/needs/website" = "r-lib/asciicast, glue, htmlwidgets, igraph, tibble, tidyverse/tidytemplate"
+"config/testthat/edition" = "3"
+"config/usethis/last-upkeep" = "2025-04-28"
+encoding = "UTF-8"
+language = "en-US"
+"config/roxygen2/version" = "8.0.0"
+needs_compilation = "no"
+author = "Gábor Csárdi [aut, cre, cph] (ORCID: <https://orcid.org/0000-0001-7098-9676>), Winston Chang [aut], Posit Software, PBC [cph, fnd] (ROR: <https://ror.org/03wc8by49>), Ascent Digital Services [cph, fnd]"
+maintainer = "Gábor Csárdi <csardi.gabor@gmail.com>"
 repository = "CRAN"
 
 [renv.packages.cellranger]
@@ -2859,6 +2916,47 @@ author = "Gabor Csardi [aut, cre], Bill Denney [ctb] (<https://orcid.org/0000-00
 maintainer = "Gabor Csardi <csardi.gabor@gmail.com>"
 repository = "CRAN"
 
+[renv.packages.processx]
+package = "processx"
+version = "3.9.0"
+source = "Repository"
+title = "Execute and Control System Processes"
+"authors@r" = "c( person(\"Gábor\", \"Csárdi\", , \"csardi.gabor@gmail.com\", role = c(\"aut\", \"cre\", \"cph\"), comment = c(ORCID = \"0000-0001-7098-9676\")), person(\"Winston\", \"Chang\", role = \"aut\"), person(\"Posit Software, PBC\", role = c(\"cph\", \"fnd\"), comment = c(ROR = \"03wc8by49\")), person(\"Ascent Digital Services\", role = c(\"cph\", \"fnd\")) )"
+description = "Tools to run system processes in the background.  It can check if a background process is running; wait on a background process to finish; get the exit status of finished processes; kill background processes. It can read the standard output and error of the processes, using non-blocking connections. 'processx' can poll a process for standard output or error, with a timeout. It can also poll several processes at once."
+license = "MIT + file LICENSE"
+url = "https://processx.r-lib.org, https://github.com/r-lib/processx"
+bug_reports = "https://github.com/r-lib/processx/issues"
+depends = [
+    "R (>= 3.4.0)",
+]
+imports = [
+    "ps (>= 1.9.3)",
+    "R6",
+    "utils",
+]
+suggests = [
+    "callr (>= 3.7.3)",
+    "cli (>= 3.3.0)",
+    "codetools",
+    "covr",
+    "curl",
+    "debugme",
+    "parallel",
+    "rlang (>= 1.0.2)",
+    "testthat (>= 3.0.0)",
+    "webfakes",
+    "withr",
+]
+"config/needs/website" = "tidyverse/tidytemplate"
+"config/testthat/edition" = "3"
+"config/usethis/last-upkeep" = "2025-04-25"
+encoding = "UTF-8"
+roxygen_note = "7.3.3"
+needs_compilation = "yes"
+author = "Gábor Csárdi [aut, cre, cph] (ORCID: <https://orcid.org/0000-0001-7098-9676>), Winston Chang [aut], Posit Software, PBC [cph, fnd] (ROR: <https://ror.org/03wc8by49>), Ascent Digital Services [cph, fnd]"
+maintainer = "Gábor Csárdi <csardi.gabor@gmail.com>"
+repository = "CRAN"
+
 [renv.packages.progress]
 package = "progress"
 version = "1.2.3"
@@ -2962,6 +3060,46 @@ license = "GPL-2 | GPL-3"
 needs_compilation = "yes"
 author = "David Meyer [aut, cre] (ORCID: <https://orcid.org/0000-0002-5196-3048>), Christian Buchta [aut]"
 maintainer = "David Meyer <David.Meyer@R-project.org>"
+repository = "CRAN"
+
+[renv.packages.ps]
+package = "ps"
+version = "1.9.3"
+source = "Repository"
+title = "List, Query, Manipulate System Processes"
+"authors@r" = "c( person(\"Jay\", \"Loden\", role = \"aut\"), person(\"Dave\", \"Daeschler\", role = \"aut\"), person(\"Giampaolo\", \"Rodola'\", role = \"aut\"), person(\"Gábor\", \"Csárdi\", , \"csardi.gabor@gmail.com\", role = c(\"aut\", \"cre\")), person(\"Posit Software, PBC\", role = c(\"cph\", \"fnd\"), comment = c(ROR = \"03wc8by49\")) )"
+description = "List, query and manipulate all system processes, on 'Windows', 'Linux' and 'macOS'."
+license = "MIT + file LICENSE"
+url = "https://github.com/r-lib/ps, https://ps.r-lib.org/"
+bug_reports = "https://github.com/r-lib/ps/issues"
+depends = [
+    "R (>= 3.4)",
+]
+imports = [
+    "utils",
+]
+suggests = [
+    "callr",
+    "covr",
+    "curl",
+    "pillar",
+    "pingr",
+    "processx (>= 3.1.0)",
+    "R6",
+    "rlang",
+    "testthat (>= 3.0.0)",
+    "webfakes",
+    "withr",
+]
+biarch = "true"
+"config/needs/website" = "tidyverse/tidytemplate"
+"config/testthat/edition" = "3"
+"config/usethis/last-upkeep" = "2025-04-28"
+encoding = "UTF-8"
+roxygen_note = "7.3.3"
+needs_compilation = "yes"
+author = "Jay Loden [aut], Dave Daeschler [aut], Giampaolo Rodola' [aut], Gábor Csárdi [aut, cre], Posit Software, PBC [cph, fnd] (ROR: <https://ror.org/03wc8by49>)"
+maintainer = "Gábor Csárdi <csardi.gabor@gmail.com>"
 repository = "CRAN"
 
 [renv.packages.purrr]

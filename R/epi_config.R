@@ -104,6 +104,9 @@ epi_data_access <- function(root = epi_root()) epi_tab_access("data", root)
 }
 # Data older than this many days is flagged on the Admin page
 epi_stale_days <- function(root = epi_root(), s = epi_admin_settings(root)) .epi_num_setting(s$stale_days, "EPI_STALE_DAYS", 7, 1, 365)
+# Automatic update from Kobo (v0.17.0): when someone opens the app and the last Kobo download is
+# older than this many hours, the app downloads the export again in the background. 0 = off.
+epi_auto_refresh_hours <- function(root = epi_root(), s = epi_admin_settings(root)) .epi_num_setting(s$auto_refresh_hours, "EPI_AUTO_REFRESH_HOURS", 48, 0, 720)
 # Administrator signed out after this many idle minutes
 epi_idle_minutes <- function(root = epi_root(), s = epi_admin_settings(root)) .epi_num_setting(s$idle_minutes, "EPI_ADMIN_IDLE_MIN", 30, 5, 480)
 # "Did you know?" knowledge tips (v0.16.0, replaces the v0.15.0 announcement banner):
@@ -113,8 +116,8 @@ epi_tips_settings <- function(root = epi_root(), s = epi_admin_settings(root)) {
   if (!is.logical(on) || length(on) != 1 || is.na(on)) on <- !tolower(.epi_env("EPI_TIPS", "on")) %in% c("off", "false", "0", "no")
   list(on = on, n = .epi_num_setting(s$tips_n, "EPI_TIPS_N", 4, 1, 6))
 }
-# The tips: data/epi_tips.csv (id, category, tip, source, active). Only active rows with text are used.
-epi_tips_file <- function(root = epi_root()) Sys.getenv("EPI_TIPS_FILE", file.path(root, "data", "epi_tips.csv"))
+# The tips: app_data/epi_tips.csv (v0.16.1; was data/) (id, category, tip, source, active). Only active rows with text are used.
+epi_tips_file <- function(root = epi_root()) Sys.getenv("EPI_TIPS_FILE", file.path(root, "app_data", "epi_tips.csv"))
 epi_read_tips <- function(root = epi_root()) {
   empty <- data.frame(id = character(), category = character(), tip = character(), source = character(), stringsAsFactors = FALSE)
   f <- epi_tips_file(root)

@@ -109,7 +109,8 @@ data_tab_ui <- tabPanel("Data", value = "data", icon = icon("table"),
     content_card("Kobo data source", NULL,
       uiOutput("data_admin_controls"),
       tags$p(class = "epi-note", "Downloads the latest EPI_BACKUP export (about a minute). All pages update",
-             " when it finishes. Only an administrator can refresh the data.")),
+             " when it finishes. Only an administrator can refresh the data. The app also updates itself when",
+             " a visitor opens it and the last download is older than the limit set on the Admin page (default 48 hours).")),
     content_card("Records", NULL,
       radioButtons("data_page", NULL, choices = setNames(names(epi_pages), epi_pages), inline = TRUE),
       DTOutput("data_tbl"))))
@@ -152,6 +153,10 @@ help_tab_ui <- tabPanel("Help", value = "help", icon = icon("circle-question"),
           tags$li(tags$b("Refresh from Kobo"), " downloads the EPI_BACKUP export of the Routine EPI checklist form",
                   " straight from KoboToolbox (about a minute). This control requires the administrator password;",
                   " public visitors have read-only access."),
+          tags$li(tags$b("Automatic update:"), " when someone opens the app and the last Kobo download is more than 48",
+                  " hours old (Admin setting), the app shows \"Updating data from Kobo\", downloads the export in the",
+                  " background and updates every open page when it is done. Visitors after that use the same data",
+                  " until it is 48 hours old again."),
           tags$li(tags$b("Data tab"), " (record table and Excel download of the raw records): shown to administrators",
                   " only, unless an administrator makes it public (Admin > Page visibility). The PowerPoint and Help",
                   " pages can be hidden from the public the same way."),
@@ -377,7 +382,7 @@ server <- function(input, output, session) {
   observe(session$sendCustomMessage("epi-ppt-buttons", isTRUE(ppt_allowed())))
 
   # ---- "Did you know?" knowledge tips (v0.16.0, replaces the announcement banner) ----
-  # A random set of tips from data/epi_tips.csv for each visit (page load); "More tips" draws others.
+  # A random set of tips from app_data/epi_tips.csv for each visit (page load); "More tips" draws others.
   tips_all <- epi_read_tips(epi_app_root)
   tips_cfg <- reactive(epi_tips_settings(epi_app_root, settings()))
   tips_pick <- function(n, avoid = character()) {
@@ -501,7 +506,7 @@ server <- function(input, output, session) {
             downloadButton("admin_tips_csv", "Download the tips (CSV)", class = "btn-outline-secondary")),
           tags$p(class = "epi-note", sprintf("%s active tips in %s categories: %s.", nrow(tips_all), length(cats),
                                              paste(sprintf("%s %s", names(cats), as.integer(cats)), collapse = ", "))),
-          tags$p(class = "epi-note", "To add, edit or switch off a tip, edit data/epi_tips.csv (columns id, category, tip, source,",
+          tags$p(class = "epi-note", "To add, edit or switch off a tip, edit app_data/epi_tips.csv (columns id, category, tip, source,",
                  " active = TRUE / FALSE) and redeploy; the app reads it when a visitor opens it. Tips are shown as plain text."),
           cloud_note("EPI_TIPS (on / off), EPI_TIPS_N (1-6)"))
       },
@@ -510,9 +515,11 @@ server <- function(input, output, session) {
           numericInput("admin_idle_min", "Sign administrators out after (minutes without activity)",
                        value = epi_idle_minutes(epi_app_root, s), min = 5, max = 480, step = 5, width = "320px"),
           numericInput("admin_stale_days", "Flag the data as old after (days since the last Kobo download)",
-                       value = epi_stale_days(epi_app_root, s), min = 1, max = 365, step = 1, width = "320px")),
+                       value = epi_stale_days(epi_app_root, s), min = 1, max = 365, step = 1, width = "320px"),
+          numericInput("admin_auto_hours", "Update from Kobo automatically when a visitor opens the app and the last download is older than (hours, 0 = off)",
+                       value = epi_auto_refresh_hours(epi_app_root, s), min = 0, max = 720, step = 1, width = "420px")),
         actionButton("admin_save_other", "Save settings", icon = icon("floppy-disk"), class = "btn-primary"),
-        cloud_note("EPI_ADMIN_IDLE_MIN (5-480), EPI_STALE_DAYS (1-365)")),
+        cloud_note("EPI_ADMIN_IDLE_MIN (5-480), EPI_STALE_DAYS (1-365), EPI_AUTO_REFRESH_HOURS (0-720)")),
       if (admin) content_card("Activity log", "Latest 200 events: sign-in / sign-out, refreshes, downloads and setting changes.",
         tags$div(class = "d-flex gap-2", style = "margin-bottom:8px",
           actionButton("admin_log_reload", "Reload", icon = icon("rotate"), class = "btn-outline-secondary btn-sm"),
@@ -561,6 +568,15 @@ server <- function(input, output, session) {
         metric_static("Latest visit date", latest, "in the loaded data"),
         metric_static("Raw Kobo exports kept", length(raw), if (length(raw)) basename(raw[which.max(file.mtime(raw))]) else "none")),
       tags$p(class = "epi-note", sprintf("Source: %s. Kobo rows in the last export: %s.", m$source %||% "-", format(m$rows %||% 0, big.mark = ","))),
+      local({   # v0.17.0: automatic update
+        hrs <- epi_auto_refresh_hours(epi_app_root, settings()); st <- epi_auto_refresh_status(); l <- st$last
+        tags$p(class = "epi-note", icon("rotate"), " Automatic update: ",
+          if (hrs <= 0) "off." else sprintf("when a visitor opens the app and the last download is older than %s hours%s.", hrs,
+            if (is.finite(epi_data_age_hours(m))) paste0(" (next after ", fmt_when(m$fetched_at + hrs * 3600), ")") else ""),
+          if (st$running || auto_wait()) " Downloading now.",
+          if (!is.null(l)) sprintf(" Last automatic attempt in this app process: %s, %s.", fmt_when(l$time),
+                                   if (l$ok) "succeeded" else paste("failed -", l$msg)))
+      }),
       if (!is.null(h) && nrow(h)) tags$p(class = "epi-note", "Historic files loaded: ",
         paste(sprintf("%s (%s of %s rows added)", sub("^Historic [(](.*)[)]$", "\\1", h$Source),
                       format(h$Added, big.mark = ",", trim = TRUE), format(h$Read, big.mark = ",", trim = TRUE)), collapse = "; "), "."),
@@ -587,6 +603,7 @@ server <- function(input, output, session) {
     })
 
   show_admin_login <- function() {
+    auto_modal(FALSE)   # replaces the "Updating data from Kobo" dialog, if open
     showModal(modalDialog(
       title = "Administrator sign in",
       passwordInput("admin_password", "Password", width = "100%"),
@@ -667,8 +684,14 @@ server <- function(input, output, session) {
     idle <- suppressWarnings(as.numeric(input$admin_idle_min)); stale <- suppressWarnings(as.numeric(input$admin_stale_days))
     if (length(idle) != 1 || is.na(idle) || idle < 5 || idle > 480) { showNotification("Idle sign-out: 5 to 480 minutes.", type = "error"); return() }
     if (length(stale) != 1 || is.na(stale) || stale < 1 || stale > 365) { showNotification("Old-data flag: 1 to 365 days.", type = "error"); return() }
+    auto <- input$admin_auto_hours   # v0.17.0; not on the page = keep the current value
+    auto <- if (is.null(auto)) epi_auto_refresh_hours(epi_app_root, settings()) else suppressWarnings(as.numeric(auto))
+    if (length(auto) != 1 || is.na(auto) || auto < 0 || auto > 720) { showNotification("Automatic update: 0 to 720 hours (0 = off).", type = "error"); return() }
     ok <- save_setting("idle_minutes", round(idle), sprintf("Idle sign-out after %s minutes", round(idle))) &&
-          save_setting("stale_days", round(stale), sprintf("Data flagged as old after %s days", round(stale)))
+          save_setting("stale_days", round(stale), sprintf("Data flagged as old after %s days", round(stale))) &&
+          save_setting("auto_refresh_hours", round(auto),
+                       if (round(auto) > 0) sprintf("Automatic update from Kobo when the data is older than %s hours", round(auto))
+                       else "Automatic update from Kobo switched off")
     if (ok) showNotification("Settings saved.", type = "message")
   })
 
@@ -761,16 +784,94 @@ server <- function(input, output, session) {
   geo_level <- reactive(epi_geo_level(input$f_geo, filters()$regions, filters()$provinces))
   markers <- reactive({ m <- input$c_markers; if (length(m)) m else epi_default_markers })
 
+  # ---- Automatic update from Kobo (v0.17.0) ----
+  # A visitor opens the app and the last Kobo download is older than epi_auto_refresh_hours()
+  # (default 48; Admin setting / EPI_AUTO_REFRESH_HOURS; 0 = off): the export is downloaded in a
+  # background R process (R/epi_kobo.R) and the visitor sees "Updating data from Kobo". Every open
+  # session watches app_data/kobo_cache.rds and reloads it when it changes, so the new data reaches
+  # them all (also after the Refresh button); later visitors get it straight from the cache.
+  fmt_when <- function(t) if (!is.null(t) && length(t) == 1 && !is.na(t)) format(t, "%d %b %Y %H:%M") else "never"
+  cache_mtime <- function() if (file.exists(paths$cache)) file.mtime(paths$cache) else as.POSIXct(NA)
+  loaded_mtime <- cache_mtime()
+  lock_active <- function() {   # a download is running in some R process (lock younger than 20 minutes)
+    f <- file.path(dirname(paths$cache), "kobo_refresh.lock")
+    file.exists(f) && as.numeric(difftime(Sys.time(), file.mtime(f), units = "mins")) < 20
+  }
+  auto_wait <- reactiveVal(FALSE)    # this session waits for a download
+  auto_modal <- reactiveVal(FALSE)   # the "Updating data" dialog is open
+  auto_poll <- function() {
+    st <- epi_auto_refresh_status()
+    if (st$just_finished) {
+      l <- st$last
+      log_event("Automatic update from Kobo",
+                if (l$ok) sprintf("done: %s Kobo rows in %ss", format(l$result$rows, big.mark = ","), l$result$seconds)
+                else paste("failed:", l$msg))
+    }
+    st
+  }
+  close_auto_modal <- function() if (isolate(auto_modal())) { removeModal(); auto_modal(FALSE) }
+  data_when <- function() {   # "the Kobo download of <date>", or the snapshot when there is no Kobo download yet
+    m <- isolate(rv$data$meta)
+    if (is.finite(epi_data_age_hours(m))) paste("the Kobo download of", fmt_when(m$fetched_at)) else "the saved snapshot (no Kobo download yet)"
+  }
+  show_auto_modal <- function(hrs) {
+    showModal(modalDialog(
+      title = tagList(icon("cloud-arrow-down"), " Updating data from Kobo"),
+      tags$p("The dashboard is showing ", tags$b(data_when()), sprintf(", older than %s hours.", hrs)),
+      tags$p("The latest checklists are being downloaded now. This usually takes one to two minutes; the dashboard",
+             " updates by itself when it is done."),
+      tags$div(class = "progress", style = "height:8px",
+               tags$div(class = "progress-bar progress-bar-striped progress-bar-animated", style = "width:100%")),
+      footer = actionButton("auto_continue", "Use the current data meanwhile", class = "btn-outline-secondary"),
+      easyClose = FALSE))
+    auto_modal(TRUE)
+  }
+  observeEvent(input$auto_continue, close_auto_modal())
+  local({   # once, when the session starts
+    hrs <- epi_auto_refresh_hours(epi_app_root, isolate(settings()))
+    st <- auto_poll()
+    if (st$running) { auto_wait(TRUE); if (hrs > 0) show_auto_modal(hrs); return() }
+    if (hrs <= 0 || epi_data_age_hours(isolate(rv$data$meta)) < hrs) return()
+    if (!is.null(st$last) && st$last$ok && as.numeric(difftime(Sys.time(), st$last$time, units = "hours")) < hrs) return()
+    r <- tryCatch(epi_auto_refresh_start(paths), error = function(e) { message("automatic update not started: ", conditionMessage(e)); "error" })
+    if (r == "started") log_event("Automatic update from Kobo",
+                                  sprintf("started: showing %s, older than %s hours", data_when(), hrs))
+    if (r %in% c("started", "running", "elsewhere")) { auto_wait(TRUE); show_auto_modal(hrs) }
+  })
+  observe({
+    invalidateLater(if (auto_wait()) 2000 else 15000)
+    st <- auto_poll()
+    m <- cache_mtime()
+    if (!is.na(m) && !identical(m, loaded_mtime)) {
+      d <- tryCatch(epi_load_data(paths), error = function(e) NULL)
+      loaded_mtime <<- m
+      if (is.null(d)) return()
+      rv$data <- d
+      if (isolate(auto_wait())) {
+        auto_wait(FALSE); close_auto_modal()
+        showNotification(sprintf("Data updated from Kobo: %s records, downloaded %s.", format(d$meta$rows %||% 0, big.mark = ","),
+                                 fmt_when(d$meta$fetched_at)), type = "message", duration = 8)
+      }
+    } else if (isolate(auto_wait()) && !st$running && !lock_active()) {
+      auto_wait(FALSE); close_auto_modal()
+      l <- st$last
+      if (!is.null(l) && !l$ok)
+        showNotification(sprintf("Could not update from Kobo (%s). Showing %s.", l$msg, data_when()),
+                         type = "warning", duration = 15)
+    }
+  })
+
   # ---- refresh ----
   output$data_status <- renderUI({
     m <- rv$data$meta
     live <- grepl("^Kobo", m$source %||% "")
-    when <- if (!is.null(m$fetched_at) && !is.na(m$fetched_at)) format(m$fetched_at, "%d %b %Y %H:%M") else "never"
+    when <- fmt_when(m$fetched_at)
     tags$span(
       tags$span(class = if (live) "status-live" else "status-snapshot",
                 icon(if (live) "circle-check" else "triangle-exclamation"),
                 if (live) "Kobo data" else "Snapshot"),
       sprintf(" · %s · %s records", when, format(m$rows %||% 0, big.mark = ",")),
+      if (auto_wait()) tags$span(class = "epi-stale", " · ", icon("rotate", class = "fa-spin"), " updating from Kobo..."),
       title = m$source)
   })
 
@@ -811,6 +912,12 @@ server <- function(input, output, session) {
     req(is_admin())
     # the button disables itself on click (JS in the page head); re-enable when done
     on.exit(session$sendCustomMessage("epi-refresh-done", TRUE), add = TRUE)
+    if (auto_poll()$running || lock_active()) {   # v0.17.0: an automatic update is already downloading
+      auto_wait(TRUE)
+      showNotification("An automatic update from Kobo is already running; the pages update when it finishes.",
+                       type = "message", duration = 8)
+      return()
+    }
     note <- showNotification("Downloading the latest EPI_BACKUP export from Kobo (about a minute)...",
                              duration = NULL, type = "message")
     on.exit(removeNotification(note), add = TRUE)   # add = TRUE: keep the epi-refresh-done handler above
@@ -822,6 +929,7 @@ server <- function(input, output, session) {
       showNotification(paste("Refresh failed:", conditionMessage(res)), type = "error", duration = NULL)
     } else {
       rv$data <- res
+      loaded_mtime <<- cache_mtime()   # this session has it already; other sessions reload the cache
       log_event("Refresh from Kobo", sprintf("%s Kobo rows in %ss", format(res$meta$rows, big.mark = ","), res$meta$seconds))
       showNotification(sprintf("Updated from Kobo: %s records (Health center %s, Session %s, Community %s) in %ss.",
                                format(res$meta$rows, big.mark = ","), format(nrow(res$health), big.mark = ","),

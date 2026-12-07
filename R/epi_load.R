@@ -4,7 +4,7 @@
 
 epi_required_packages <- c("shiny", "bslib", "DT", "plotly", "httr2", "readr", "readxl", "dplyr",
                            "tidyr", "sf", "ggplot2", "ragg", "officer", "mschart", "flextable",
-                           "writexl", "commonmark", "zip")
+                           "writexl", "commonmark", "zip", "callr")
 
 epi_source_all <- function(root = Sys.getenv("EPI_PROJECT_ROOT", getwd())) {
   miss <- epi_required_packages[!vapply(epi_required_packages, requireNamespace, logical(1), quietly = TRUE)]
