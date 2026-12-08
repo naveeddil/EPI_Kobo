@@ -51,7 +51,13 @@ epi_no_data <- function(pres, msg = "No visits for this selection") {
   epi_text(pres, msg, 0.5, 3.4, 12.3, 0.6, size = 18, color = "#7F7F7F", align = "center")
 }
 
-epi_ft <- function(df, pct_cols = character(), font_size = 10, width = NULL) {
+# width: the table fills this width (columns scaled in proportion; v0.17.1, was "shrink only").
+# height: the font steps down (to 7 pt minimum) so every row fits in this height.
+epi_ft <- function(df, pct_cols = character(), font_size = 10, width = NULL, height = NULL, max_row = 0.4) {
+  if (!is.null(height)) {
+    rh <- min(max_row, height / (nrow(df) + 1))
+    font_size <- max(7, min(font_size, floor((rh * 72 - 4) / 1.35)))
+  }
   ft <- flextable::flextable(df)
   for (cc in pct_cols) ft <- flextable::set_formatter(ft, values = stats::setNames(list(function(x) .epi_pct(x)), cc))
   num_cols <- names(df)[vapply(df, is.numeric, logical(1))]
@@ -65,9 +71,16 @@ epi_ft <- function(df, pct_cols = character(), font_size = 10, width = NULL) {
   ft <- flextable::color(ft, color = "#FFFFFF", part = "header")
   ft <- flextable::bold(ft, part = "header")
   ft <- flextable::align(ft, j = setdiff(names(df), names(df)[1]), align = "center", part = "all")
-  ft <- flextable::padding(ft, padding = 2, part = "all")
+  ft <- flextable::padding(ft, padding.left = 4, padding.right = 4, padding.top = 1, padding.bottom = 1, part = "all")
   ft <- flextable::autofit(ft)
-  if (!is.null(width)) ft <- flextable::fit_to_width(ft, max_width = width)
+  if (!is.null(width)) {
+    w <- flextable::dim_pretty(ft)$widths
+    ft <- flextable::width(ft, j = seq_along(w), width = w * width / sum(w))
+  }
+  if (!is.null(height)) {
+    ft <- flextable::height_all(ft, height = rh, part = "all")
+    ft <- flextable::hrule(ft, rule = "atleast", part = "all")
+  }
   ft
 }
 
@@ -125,16 +138,16 @@ epi_slide_overview <- function(pres, ctx, page) {
       tab[[m]] <- s$pct[match(tab$group, s$group)]
     }
     names(tab)[1:2] <- c(geo, "Visits")
-    ft <- epi_ft(tab, pct_cols = c("Penta-3", "Measles-1"), font_size = if (nrow(tab) > 14) 8 else 10, width = 5.25)
+    ft <- epi_ft(tab, pct_cols = c("Penta-3", "Measles-1"), font_size = 11, width = 5.2, height = 5.4)
   } else {
     tab <- epi_visits_by(d, geo)
     names(tab) <- c(geo, "Visits")
     tot <- data.frame(x = "Total", Visits = sum(tab$Visits)); names(tot)[1] <- geo
     tab <- rbind(tab, tot)
-    ft <- epi_ft(tab, font_size = if (nrow(tab) > 16) 8 else 10, width = 5.25)
+    ft <- epi_ft(tab, font_size = 11, width = 5.2, height = 5.4)
     ft <- flextable::bold(ft, i = nrow(tab), part = "body")
   }
-  pres <- .epi_at(pres, ft, 7.85, 1.5, 5.25, 5.4)
+  pres <- .epi_at(pres, ft, 7.85, 1.5, 5.2, 5.4)
   pres
 }
 
@@ -152,7 +165,7 @@ epi_slide_indicator_pair <- function(pres, ctx, page, defs) {
       pres <- epi_text(pres, "No answers for this selection", L, 3, w, 0.5, size = 14, color = "#7F7F7F", align = "center")
       next
     }
-    pres <- .epi_at(pres, epi_ms_yesno(tab, axis_size = if (nrow(tab) > 8) 7 else 9), L, 1.45, w, 3.95)
+    pres <- .epi_at(pres, epi_ms_yesno(tab, axis_size = if (nrow(tab) > 8) 7 else 9, width = w), L, 1.35, w, 4.05)
     pres <- .epi_at(pres, epi_ms_pie(o), L + 0.6, 5.45, 1.6, 1.6)
     pres <- epi_text(pres, sprintf("Overall: %s Yes", .epi_pct(o$pct)), L + 2.35, 5.75, w - 2.45, 0.45,
                      size = 18, bold = TRUE, color = epi_colors$yes)
@@ -167,9 +180,8 @@ epi_slide_summary <- function(pres, ctx, page, defs) {
   pres <- epi_content_slide(pres, paste0(.epi_page_title(page), ": summary"), ctx)
   if (!nrow(d)) return(epi_no_data(pres))
   s <- epi_yn_summary(d, defs)
-  ft <- epi_ft(s, pct_cols = "% Yes", font_size = 11, width = 12.3)
-  ft <- flextable::width(ft, j = 1, width = 7.5)
-  pres <- .epi_at(pres, ft, 0.5, 1.0, 12.3, 5.9)
+  ft <- epi_ft(s, pct_cols = "% Yes", font_size = 12, width = 12.3, height = 5.95)
+  pres <- .epi_at(pres, ft, 0.5, 1.0, 12.3, 5.95)
   pres
 }
 
@@ -189,7 +201,7 @@ epi_slide_comm_geo <- function(pres, ctx) {
                             note = "Coverage = vaccinated / children 12-23 months checked")
   cov <- epi_coverage(d, ctx$markers, by = ctx$geo_level)
   if (!nrow(cov)) return(epi_no_data(pres, "No community assessments for this selection"))
-  pres <- .epi_at(pres, epi_ms_coverage(cov, epi_marker_colors(ctx$markers), axis_size = if (length(unique(cov$group)) > 10) 8 else 10),
+  pres <- .epi_at(pres, epi_ms_coverage(cov, epi_marker_colors(ctx$markers), axis_size = if (length(unique(cov$group)) > 10) 8 else 10, width = 12.7),
                   0.3, 0.95, 12.7, 6.0)
   pres
 }
@@ -205,7 +217,7 @@ epi_slide_comm_table <- function(pres, ctx) {
                            check.names = FALSE)
   wide <- rbind(as.data.frame(wide, check.names = FALSE), tot_row)
   names(wide)[1:2] <- c(ctx$geo_level, "Children checked")
-  ft <- epi_ft(wide, pct_cols = as.character(ctx$markers), font_size = if (nrow(wide) > 14) 8 else 10, width = 12.5)
+  ft <- epi_ft(wide, pct_cols = as.character(ctx$markers), font_size = 12, width = 12.5, height = 5.9, max_row = 0.45)
   ft <- flextable::bold(ft, i = nrow(wide), part = "body")
   pres <- .epi_at(pres, ft, 0.4, 1.0, 12.5, 5.9)
   pres

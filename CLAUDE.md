@@ -87,7 +87,9 @@ outputs/presentations current Deck B v7 + its QA / validation files; Deck_B_EPI_
 - Bars and tables by region; by province when one region OR any province is selected (v0.16.0,
   user: trickle-down; was one region only, Power BI GeoAxis). `epi_geo_level(choice, regions,
   provinces)` drives the app pages, Home tables and both decks (`ctx$geo_level`) - never hard-code
-  "Region" in a grouping; the national deck (no filter) is still by region.
+  "Region" in a grouping; the national deck (no filter) is still by region. Online bar-chart axes
+  show regions as B, C, E, N, NE, S, SE, W (`epi_region_short`, v0.17.1, user; hover = full name);
+  deck A keeps full names.
 - Deck B shows VVM stage 3/4 inverted ("sessions with no vaccines in VVM stage 3/4") so higher
   is better everywhere. RAG bands: >= 90% green, 75-89% amber, < 75% red.
 - Deliberate fixes vs Power BI: NGO supervision uses its own No measure (PBI used PEMT No); the
@@ -145,7 +147,9 @@ outputs/presentations current Deck B v7 + its QA / validation files; Deck_B_EPI_
 
 - Deck A (`epi_deck.R`): PEI template, layouts "Title Slide", "Custom Layout" (dividers),
   "Standard with No Body". Title + footer + "Data as of" on every content slide. Two indicators
-  per slide. Native mschart charts; maps PNG 300 dpi.
+  per slide. Native mschart charts; maps PNG 300 dpi. v0.17.1: category labels turn only when they
+  do not fit (`.epi_ms_cat_labels`, else PowerPoint skips every other one); series outlines 0.5 pt
+  (`.EPI_MS_LINE`); `epi_ft(width, height)` fills the width and shrinks the font so rows fit.
 - Deck B (`epi_deck_review.R`): officer's default template resized to 16:9 at runtime. Text-box
   fills do not render on that template, so fills (bands, tiles, legend) are stretched solid PNGs
   (`.rv_rect`). Every slide: kicker, title, rule, footer, page number.

@@ -1,6 +1,6 @@
 Package: EPIKobo
 Title: Routine EPI Supportive Supervision Dashboard (Afghanistan, live from KoboToolbox)
-Version: 0.17.0
+Version: 0.17.1
 Description: Downloads the Routine EPI checklist export (EPI_BACKUP) from
     KoboToolbox and shows the Health center, Session and Community
     dashboards that used to live in Power BI, with a combined Home summary,

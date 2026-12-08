@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.17.1 — 2026-12-08
+
+User review of the online charts and the Meer Ali deck (deck A). Layout only, no numbers change.
+- Online charts: region names under the Yes/No and coverage bars are shortened to B, C, E, N,
+  NE, S, SE, W (user; the full names ran into each other on narrow cards and PNG downloads); the
+  hover still shows the full name (`epi_region_short`). Province names stay in full and turn
+  only when they do not fit (the labels were forced flat up to 8 bars). Bar % labels stay
+  horizontal (were turned on to narrow bars) and the legend sits above the bars (it overlapped
+  the 100% bars in PNG downloads).
+- Deck A, region names: PowerPoint showed only every other region under the Yes/No bars. Labels
+  now stay flat when they fit and are turned 45 degrees (90 for many provinces) when they do not,
+  so every name shows (`.epi_ms_cat_labels`).
+- Deck A, white borders: bar, pie and legend-key outlines are 0.5 pt (were 2 pt white), so the
+  legend keys and thin No segments keep their colour. The Yes/No chart sits a little higher.
+- Deck A, tables: tables fill their area (columns scaled to the width; were only shrunk) and the
+  font steps down so every row fits above the footer - the Health center and Session summary
+  tables ran off the slide. Overview tables are 5.2 in wide so they stay inside the slide frame.
+- Deck A, "Coverage by region and marker": more space between regions, the antigen bars of one
+  region still touch (user); the axis stops at 100% (went to 120%).
+
 ## v0.17.0 — 2026-12-07
 
 User request: keep the data fresh on Posit Connect Cloud without anyone pressing Refresh.
