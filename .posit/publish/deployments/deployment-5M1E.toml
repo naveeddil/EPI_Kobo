@@ -10,8 +10,8 @@ id = "01a1f226-51d5-c7be-5ef8-d80fc9e43b5c"
 dashboard_url = "https://connect.posit.cloud/naveedsaeed/content/01a1f226-51d5-c7be-5ef8-d80fc9e43b5c"
 direct_url = "https://01a1f226-51d5-c7be-5ef8-d80fc9e43b5c.share.connect.posit.cloud"
 logs_url = "https://connect.posit.cloud/naveedsaeed/content/01a1f226-51d5-c7be-5ef8-d80fc9e43b5c/history"
-deployed_at = "2026-12-07T10:00:31.688Z"
-bundle_id = "01a24ff2-495b-d43a-c71c-7852523be9f3"
+deployed_at = "2026-12-08T05:56:34.025Z"
+bundle_id = "01a25439-56ff-f1e9-f8d2-fda3094de1ec"
 files = [
     ".Renviron",
     ".Renviron.example",
@@ -56,6 +56,7 @@ files = [
     "outputs/presentations/Deck_B_v7_slide_mapping.csv",
     "outputs/presentations/EPI_Supervision_Deck_20261121_110456.pptx",
     "outputs/presentations/EPI_Supervision_Deck_20261122_081729.pptx",
+    "outputs/presentations/Routine_EPI_Dashboard_20261208_101954.pptx",
     "reference/epi_template.pptx",
     "reference/geography/afg_geography.rds",
     "reference/powerbi/Deneb_Coverage_Map_Vega.json",
@@ -67,8 +68,11 @@ files = [
     "reference/powerbi/Routine_EPI_Dashboard.pbix",
     "reference/powerbi/images/Regional_Border.png",
     "reference/powerbi/images/Regional_Border_color.png",
+    "reference/powerbi/images/WHO_logo.svg",
     "reference/powerbi/images/who_logo_powerbi.jpg",
+    "reference/powerbi/images/who_logo_white.png",
     "www/app.css",
+    "www/who-logo-white.png",
     "www/who-logo.svg",
 ]
 
