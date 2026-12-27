@@ -154,9 +154,10 @@ help_tab_ui <- tabPanel("Help", value = "help", icon = icon("circle-question"),
                   " straight from KoboToolbox (about a minute). This control requires the administrator password;",
                   " public visitors have read-only access."),
           tags$li(tags$b("Automatic update:"), " when someone opens the app and the last Kobo download is more than 48",
-                  " hours old (Admin setting), the app shows \"Updating data from Kobo\", downloads the export in the",
-                  " background and updates every open page when it is done. Visitors after that use the same data",
-                  " until it is 48 hours old again."),
+                  " hours old (Admin setting), the app shows a small \"Updating data from Kobo\" notice, downloads the",
+                  " export in the background and updates every open page when it is done; the dashboard stays usable",
+                  " with the current data meanwhile. Visitors after that use the same data until it is 48 hours old",
+                  " again."),
           tags$li(tags$b("Data tab"), " (record table and Excel download of the raw records): shown to administrators",
                   " only, unless an administrator makes it public (Admin > Page visibility). The PowerPoint and Help",
                   " pages can be hidden from the public the same way."),
@@ -603,7 +604,7 @@ server <- function(input, output, session) {
     })
 
   show_admin_login <- function() {
-    auto_modal(FALSE)   # replaces the "Updating data from Kobo" dialog, if open
+    close_auto_modal()   # dismiss the "Updating data from Kobo" notice, if showing
     showModal(modalDialog(
       title = "Administrator sign in",
       passwordInput("admin_password", "Password", width = "100%"),
@@ -798,7 +799,7 @@ server <- function(input, output, session) {
     file.exists(f) && as.numeric(difftime(Sys.time(), file.mtime(f), units = "mins")) < 20
   }
   auto_wait <- reactiveVal(FALSE)    # this session waits for a download
-  auto_modal <- reactiveVal(FALSE)   # the "Updating data" dialog is open
+  auto_modal <- reactiveVal(FALSE)   # the "Updating data" notice is showing
   auto_poll <- function() {
     st <- epi_auto_refresh_status()
     if (st$just_finished) {
@@ -809,24 +810,22 @@ server <- function(input, output, session) {
     }
     st
   }
-  close_auto_modal <- function() if (isolate(auto_modal())) { removeModal(); auto_modal(FALSE) }
+  close_auto_modal <- function() if (isolate(auto_modal())) { removeNotification("epi_auto_notice"); auto_modal(FALSE) }
   data_when <- function() {   # "the Kobo download of <date>", or the snapshot when there is no Kobo download yet
     m <- isolate(rv$data$meta)
     if (is.finite(epi_data_age_hours(m))) paste("the Kobo download of", fmt_when(m$fetched_at)) else "the saved snapshot (no Kobo download yet)"
   }
+  # Non-blocking: the dashboard stays usable with the current data while this downloads
+  # (a blocking modal here meant every visitor hit a wait screen whenever Connect Cloud
+  # had just restarted and reset app_data to the last-deployed snapshot).
   show_auto_modal <- function(hrs) {
-    showModal(modalDialog(
-      title = tagList(icon("cloud-arrow-down"), " Updating data from Kobo"),
-      tags$p("The dashboard is showing ", tags$b(data_when()), sprintf(", older than %s hours.", hrs)),
-      tags$p("The latest checklists are being downloaded now. This usually takes one to two minutes; the dashboard",
-             " updates by itself when it is done."),
-      tags$div(class = "progress", style = "height:8px",
-               tags$div(class = "progress-bar progress-bar-striped progress-bar-animated", style = "width:100%")),
-      footer = actionButton("auto_continue", "Use the current data meanwhile", class = "btn-outline-secondary"),
-      easyClose = FALSE))
+    showNotification(
+      tagList(icon("cloud-arrow-down"), tags$b(" Updating data from Kobo. "),
+              sprintf("Showing %s, older than %s hours. The dashboard updates by itself in a minute or two.",
+                      data_when(), hrs)),
+      id = "epi_auto_notice", duration = NULL, closeButton = TRUE, type = "message")
     auto_modal(TRUE)
   }
-  observeEvent(input$auto_continue, close_auto_modal())
   local({   # once, when the session starts
     hrs <- epi_auto_refresh_hours(epi_app_root, isolate(settings()))
     st <- auto_poll()

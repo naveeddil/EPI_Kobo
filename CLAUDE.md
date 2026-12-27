@@ -15,7 +15,7 @@ needed (geography, template, CSS and logo were copied).
 
 ## Run / check (from the project folder)
 
-Rscript is not on PATH: `C:/Users/saeedn/AppData/Local/Programs/R/R-4.6.1/bin/Rscript.exe`.
+Rscript is not on PATH: `C:/Program Files/R/R-4.6.2/bin/Rscript.exe`.
 
 | Task | Command |
 |---|---|

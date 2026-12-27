@@ -23,7 +23,7 @@
 # facility, answers): a row already in the live export, or in a file read
 # earlier (file-name order), is not added again.
 
-epi_historic_version <- "4"   # bump when the readers change (rebuilds app_data/historic_raw.rds)
+epi_historic_version <- "5"   # bump when the readers change (rebuilds app_data/historic_raw.rds)
 
 .epi_hist_cols <- c(checklist = "Select Checklist is to be filled:", region = "Region", province = "Province",
                     district = "District", dcode = "District Code", ngo = "Name of BPHS NGO",
@@ -32,24 +32,29 @@ epi_historic_version <- "4"   # bump when the readers change (rebuilds app_data/
                     date = "Date of Visit", id = "_id")
 
 # ---- 1. Kobo export with XML names -------------------------------------------------
-# XML name -> export label, for the columns the dashboards use.
+# XML name -> export label, for the columns the dashboards use. Keyed by indicator `key`
+# (looked up in epi_health_indicators / epi_session_indicators), not by table row position:
+# a positional pairing silently misaligns every indicator below the row where one is
+# inserted or reordered (found 27 Dec 2026 - catchment_map/target_population ahead of
+# microplan, and session_trained/contact_person/duration_3h/supplies/expired ahead of vvm,
+# had desynchronised the health and session XML names from v3 onward; see CHANGELOG).
 .epi_kobo_xml_map <- function() {
+  hc <- c(microplan = "Is_there_up_to_date_outreach_and_mobile", within5km = "Are_all_the_outreach_he_distance_of_5_km",
+          coverage_chart = "Is_there_updated_EPI_ing_chart_on_display", trained = "Has_vaccinator_been_r_the_last_12_months",
+          community_link = "Are_there_linkages_with_community", referral = "Are_children_and_wom_Ws_and_practitioners",
+          cold_chain = "Is_cold_chain_equipm_ilable_at_the_center", pemt_supervision = "Is_the_outreach_supe_ogbook_register_book",
+          ngo_supervision = "Is_the_outreach_supe_ogbook_register_book_001")
+  sc <- c(referred = "Are_children_and_wom_referred_to_session", suitable_place = "Did_the_team_select_mmended_by_community",
+          icepacks = "Does_the_team_have_a_conditioned_icepacks", vvm = "Are_there_any_vaccin_rd_and_fourth_stages",
+          safety_box = "Does_the_EPI_Health_EHW_use_safety_box", technique = "Does_the_EHW_follow_nistration_technique",
+          tally_sheet = "Does_the_EHW_fill_tally_sheet_correctly", msg_importance = "Importance_of_vaccines",
+          msg_reactions = "Vaccine_probable_reactions", imm_cards = "Does_the_EHW_fill_im_tion_cards_correctly")
   c(stats::setNames(unname(.epi_hist_cols),
                     c("select_Checklist", "Region", "Province", "District", "DCode", "Name_of_BPHS_NGO",
                       "Name_of_Health_Facility", "Type_of_Health_Facility", "sessiontype",
                       "Name_Title_of_Supervisor", "MonitorName", "VisitDate", "_id")),
-    stats::setNames(epi_health_indicators$column,
-                    c("Is_there_up_to_date_outreach_and_mobile", "Are_all_the_outreach_he_distance_of_5_km",
-                      "Is_there_updated_EPI_ing_chart_on_display", "Has_vaccinator_been_r_the_last_12_months",
-                      "Are_there_linkages_with_community", "Are_children_and_wom_Ws_and_practitioners",
-                      "Is_cold_chain_equipm_ilable_at_the_center", "Is_the_outreach_supe_ogbook_register_book",
-                      "Is_the_outreach_supe_ogbook_register_book_001")),
-    stats::setNames(epi_session_indicators$column,
-                    c("Are_children_and_wom_referred_to_session", "Did_the_team_select_mmended_by_community",
-                      "Does_the_team_have_a_conditioned_icepacks", "Are_there_any_vaccin_rd_and_fourth_stages",
-                      "Does_the_EPI_Health_EHW_use_safety_box", "Does_the_EHW_follow_nistration_technique",
-                      "Does_the_EHW_fill_tally_sheet_correctly", "Importance_of_vaccines",
-                      "Vaccine_probable_reactions", "Does_the_EHW_fill_im_tion_cards_correctly")),
+    stats::setNames(epi_health_indicators$column[match(names(hc), epi_health_indicators$key)], unname(hc)),
+    stats::setNames(epi_session_indicators$column[match(names(sc), epi_session_indicators$key)], unname(sc)),
     stats::setNames(epi_children_col, "sumchildrencheck"),
     stats::setNames(epi_markers$column,
                     c("svaccinationcardavailable", "sbcg", "sopv_0", "sopv_1", "spenta_1", "spcv_1", "sopv_3",

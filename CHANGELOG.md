@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.18.0 — 2026-12-27
+
+Numbers change: historic-only visits from one file were decoded with misaligned columns.
+- `data/Historic/Routine EPI Dashboard _ KOBO.xlsx` (XML-named Kobo export, Jul 2024 - 2026):
+  `.epi_kobo_xml_map()` paired its XML column names to `epi_health_indicators$column` /
+  `epi_session_indicators$column` by table row position. Those tables gained rows ahead of
+  existing ones for the v3 indicator expansion (`catchment_map`, `target_population` before
+  `microplan`; `session_trained`, `contact_person`, `duration_3h`, `supplies`, `expired` before
+  `vvm`) without the positional XML-name lists being updated, so every health indicator from
+  `microplan` onward and every session indicator from `vvm` onward (incl. the two messages and
+  `imm_cards`) was silently reading the wrong question's answer for visits in that file that are
+  not also in the live export (`90_EPI_CHECK` check 12 caught it after a routine data refresh).
+  The map is now keyed by indicator `key`, immune to future row insertions (`epi_historic_version`
+  bumped to "5" to rebuild `app_data/historic_raw.rds`).
+- Automatic update (v0.17.0) showed a blocking "Updating data from Kobo" modal on open; on Posit
+  Connect Cloud, where a restart resets `app_data` to the last-deployed snapshot, every visitor
+  after a restart hit this wait screen. It is now a small dismissible notification and the
+  dashboard stays usable with the current data while the download runs in the background, like
+  the Refresh button already did.
+
 ## v0.17.1 — 2026-12-08
 
 User review of the online charts and the Meer Ali deck (deck A). Layout only, no numbers change.
